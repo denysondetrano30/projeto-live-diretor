@@ -55,7 +55,37 @@ service cloud.firestore {
       allow update: if (request.auth != null
           && resource.data.owner == request.auth.uid
           && request.resource.data.owner == request.auth.uid)
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm']);
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm', 'trocas', 'assumidas']);
+    }
+
+    // Pedido de troca (28/11): quem não pode cria pelo link pessoal (o código dele é a prova) e manda o
+    // link ?t=<código do pedido> aos colegas. Assume o primeiro que é da equipe da mesma igreja, faz a função
+    // e não marcou que não pode no dia; depois disso ninguém mais muda. Quem pediu pode cancelar antes.
+    // O diretor (dono) lê a lista, passa a vaga e marca como visto.
+    match /trocas/{id} {
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.resource.data.keys().hasOnly(['owner', 'de', 'deNome', 'cultoId', 'vagaId', 'chave', 'funcao', 'culto', 'data', 'hora',
+          'para', 'paraNome', 'aceitoEm', 'criadoEm', 'cancelada', 'aplicada', 'visto'])
+        && request.resource.data.para == null
+        && request.resource.data.cancelada == false
+        && request.resource.data.aplicada == false
+        && request.resource.data.de is string
+        && get(/databases/$(database)/documents/equipe/$(request.resource.data.de)).data.owner == request.resource.data.owner;
+      allow update: if (request.auth != null
+          && resource.data.owner == request.auth.uid
+          && request.resource.data.owner == request.auth.uid)
+        || (resource.data.para == null && resource.data.cancelada == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['para', 'paraNome', 'aceitoEm'])
+          && request.resource.data.para is string
+          && request.resource.data.para != resource.data.de
+          && get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.owner == resource.data.owner
+          && resource.data.funcao in get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.get('funcoes', [])
+          && !(resource.data.data in get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.get('indisponivel', [])))
+        || (resource.data.para == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelada'])
+          && request.resource.data.cancelada == true);
     }
 
     // Escala de cada culto.

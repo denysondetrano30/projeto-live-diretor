@@ -217,7 +217,21 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
 .estado.confirmado{background:rgba(76,175,80,.18);color:#7bd47f}
 .estado.recusado{background:rgba(229,87,77,.18);color:#ff8a80}
 .estado.vazio{background:var(--line);color:var(--muted)}
+.estado.troca{background:rgba(242,184,75,.15);color:#f2b84b}
 @media (max-width: 900px){ .eqRow,.vaga{grid-template-columns:1fr} }
+/* escala do mês (28/11) */
+.mesTopo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-bottom:10px}
+.mesTopo .mesNome{font-size:17px;font-weight:600;min-width:130px;text-align:center}
+.mesTab{width:100%;overflow-x:auto}
+.mesTab table{width:100%;border-collapse:collapse;min-width:520px}
+.mesTab th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:6px}
+.mesTab td{border-top:1px solid var(--line);padding:6px;vertical-align:middle;font-size:14px}
+.mesTab td.culto{white-space:nowrap}
+.mesTab select{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px;min-height:36px;width:100%;max-width:190px}
+.mesTab select.recusado,.mesTab select.troca{border-color:#f2b84b}
+.mesTab select.vazio{color:var(--muted)}
+.mesTab .marca{font-size:12px;display:block;margin-top:2px}
+.mesTab .marca.confirmado{color:#7bd47f}.mesTab .marca.recusado{color:#ff8a80}.mesTab .marca.troca{color:#f2b84b}
 /* Planejamento */
 .abas{display:flex;gap:6px;flex-wrap:wrap}
 .abas button{background:var(--panel2);border:1px solid var(--line2);border-radius:18px;padding:6px 14px;font-weight:600}
@@ -737,10 +751,17 @@ var inicio = {
           } else if (est === 'recusado') {
             var p = equipe.pessoa(v.pessoa), r = p && (p.respostas || {})[equipe.chave(c, v)];
             l.push({icone: 'users', texto: inicio.nome(v.pessoa) + ' não pode (' + v.funcao + ')', sub: r && r.motivo ? r.motivo : 'Escolha outra pessoa', botao: 'Trocar', acao: 'escala', dados: c.id, urgente: true});
+          } else if (est === 'troca') {
+            l.push({icone: 'users', texto: inicio.nome(v.pessoa) + ' pediu troca (' + v.funcao + ')', sub: 'Esperando um colega assumir', botao: 'Ver', acao: 'escala', dados: c.id});
           }
         });
       }
     }
+    /* trocas feitas entre a equipe: valem na hora; aqui é só para o diretor saber (28/11) */
+    equipe.trocas.forEach(function(t){
+      if (!t.aplicada || t.ignorada || t.visto || (t.data || '') < hoje) return;
+      l.push({icone: 'users', texto: 'Troca: ' + t.funcao + ', ' + quando(t.data, t.hora), sub: (t.deNome || '').split(' ')[0] + ' → ' + (t.paraNome || '').split(' ')[0], botao: 'Entendi', acao: 'trocaVista', dados: t.id});
+    });
     plano.demandas.forEach(function(d){
       var est = plano.estado(d);
       if (est === 'para_aprovar') l.push({icone: 'check', texto: d.titulo + ' esperando aprovação', sub: (inicio.nome(d.pessoa) || 'Alguém') + ' mandou' + (plano.origem(d) ? ' · ' + plano.origem(d) : ''), botao: 'Ver', acao: 'tarefa', dados: d.id});
@@ -836,6 +857,7 @@ var inicio = {
     if (a === 'item') { var p = d.split('|'); ui.cultoId = p[0]; ui.eventoId = null; ui.itemId = p[1]; ui.tarefaId = null; ui.view = 'item'; render();
       var f = document.getElementById('iVertical') || document.getElementById('iLink') || document.getElementById('iLetra'); if (f) f.focus(); return; }
     if (a === 'escala') { ui.cultoId = d; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; render(); return equipe.abrir('escala'); }
+    if (a === 'trocaVista') { nuvem.m.updateDoc(nuvem.m.doc(nuvem.fs, 'trocas', d), {visto: true}).catch(function(e){ console.warn(e); }); return; }
     if (a === 'tarefa') return plano.abrirTarefa(d);
     if (a === 'pedirVertical') { var pv = d.split('|'); return vert.pedir(pv[0], pv[1].split(',')); }
     if (a === 'evento') { ui.eventoId = d; ui.cultoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; return render(); }
@@ -844,6 +866,7 @@ var inicio = {
   }
 };
 function renderInicio(){
+  equipe.aplicarTrocas(); /* os cultos podem chegar depois das trocas */
   var el = document.getElementById('roteiro'), c = inicio.proximo();
   var h = '<div class="ini" id="iniBox"><button class="btn link back" data-voltar="cultos" style="align-self:flex-start">‹ Menu</button>';
   if (!c) {
@@ -1880,7 +1903,11 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && conf
  *   O código (longo e aleatório) é o link pessoal: a pessoa abre ?e=<código> sem senha, vê as escalas,
  *   responde e marca os dias que não pode (as regras só deixam ela mudar respostas e indisponivel).
  * escalas/<cultoId>: {owner, culto{nome,data,hora}, vagas[{id, funcao, pessoa}]}
- * perfis/<uid>: funcoes[] e modeloEscala[] (as vagas que todo culto novo começa tendo). */
+ * perfis/<uid>: funcoes[] e modeloEscala[] (as vagas que todo culto novo começa tendo).
+ * trocas/<código> (28/11): pedido de troca {owner, de, deNome, cultoId, vagaId, chave, funcao, culto, data, hora,
+ *   para, paraNome, aceitoEm, cancelada, aplicada, visto}. Quem não pode cria pelo link pessoal e manda o link
+ *   ?t=<código> aos colegas; o primeiro que faz a função e está livre assume (vale na hora: os dois links já
+ *   mostram). O Diretor, quando abre, passa a vaga para quem assumiu e avisa no Início. */
 var FUNCOES = ['Projeção', 'Transmissão', 'Câmera', 'Som', 'Fotos'];
 var MODELO = ['Projeção', 'Transmissão', 'Câmera'];
 var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -1889,7 +1916,7 @@ function linkPessoal(id){ return location.origin + location.pathname + '?e=' + i
 function quando(data, hora){ var d = new Date(data + 'T12:00'); return isNaN(d) ? (data || '') : DIAS[d.getDay()] + ' ' + data.slice(8, 10) + '/' + data.slice(5, 7) + (hora ? ' às ' + hora : ''); }
 function whats(n){ var d = String(n || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d; }
 var equipe = {
-  pessoas: [], funcoes: FUNCOES.slice(), modelo: MODELO.slice(), escalas: {}, parar_: [], aberto: null,
+  pessoas: [], funcoes: FUNCOES.slice(), modelo: MODELO.slice(), escalas: {}, trocas: [], aplicando: {}, avisados: {}, mes: '', parar_: [], aberto: null,
   ouvir: function(){
     equipe.parar();
     var F = nuvem.m, fs = nuvem.fs, u = nuvem.user.uid;
@@ -1897,11 +1924,16 @@ var equipe = {
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       l.sort(function(a, b){ return (a.nome || '').localeCompare(b.nome || '', 'pt'); });
       equipe.pessoas = l; equipe.desenhar(); if (typeof plano !== 'undefined') { plano.atualizar(); plano.contar(); }
+      equipe.aplicarTrocas();
     }, function(e){ console.warn('equipe', e); equipe.erro = true; equipe.desenhar(); }));
     equipe.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'escalas'), F.where('owner', '==', u)), function(snap){
       var m = {}; snap.forEach(function(d){ m[d.id] = d.data(); });
-      equipe.escalas = m; equipe.desenhar();
+      equipe.escalas = m; equipe.desenhar(); equipe.aplicarTrocas();
     }, function(e){ console.warn('escalas', e); }));
+    equipe.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'trocas'), F.where('owner', '==', u)), function(snap){
+      var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
+      equipe.trocas = l; equipe.aplicarTrocas(); equipe.desenhar(); if (emInicio()) render();
+    }, function(e){ console.warn('trocas', e); }));
     F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){
       var x = d.exists() ? d.data() : {};
       if (Array.isArray(x.funcoes) && x.funcoes.length) equipe.funcoes = x.funcoes;
@@ -1909,7 +1941,7 @@ var equipe = {
       equipe.desenhar();
     }, function(){});
   },
-  parar: function(){ equipe.parar_.forEach(function(f){ try { f(); } catch (e) {} }); equipe.parar_ = []; equipe.pessoas = []; equipe.escalas = {}; equipe.fechar(); },
+  parar: function(){ equipe.parar_.forEach(function(f){ try { f(); } catch (e) {} }); equipe.parar_ = []; equipe.pessoas = []; equipe.escalas = {}; equipe.trocas = []; equipe.fechar(); },
   perfil: function(dados){ nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'perfis', nuvem.user.uid), dados, {merge: true}).catch(function(e){ console.warn(e); }); },
   pessoa: function(id){ return equipe.pessoas.find(function(p){ return p.id === id; }) || null; },
   mudar: function(id, dados){ nuvem.m.updateDoc(nuvem.m.doc(nuvem.fs, 'equipe', id), dados).catch(function(e){ console.warn(e); toast('Não deu para salvar (' + (e && e.code || 'erro') + ')'); }); },
@@ -1924,12 +1956,13 @@ var equipe = {
   desenhar: function(){
     var el = document.getElementById('painel'); if (!el || !equipe.aberto) return;
     var foco = document.activeElement && document.activeElement.id, ini = foco && document.activeElement.selectionStart;
-    el.innerHTML = equipe.aberto === 'equipe' ? equipe.htmlEquipe() : equipe.htmlEscala(culto());
+    el.innerHTML = equipe.aberto === 'equipe' ? equipe.htmlEquipe() : equipe.aberto === 'mes' ? equipe.htmlMes() : equipe.htmlEscala(culto());
     if (foco && document.getElementById(foco)) { var f = document.getElementById(foco); f.focus(); try { f.setSelectionRange(ini, ini); } catch (e) {} }
   },
 
   htmlEquipe: function(){
-    var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Equipe de mídia</span></div><div class="wrap">';
+    var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Equipe de mídia</span>' +
+      '<button class="btn small" data-eq="abrirMes">Escala do mês</button></div><div class="wrap">';
     h += '<div class="card full"><div class="lbl">Funções</div><div class="fchips">' + equipe.funcoes.map(function(f, k){
       return '<button data-eq="tirarFuncao" data-k="' + k + '" title="Tirar esta função">' + esc(f) + ' ×</button>';
     }).join('') + '</div><form class="send" data-eqform="funcao"><input id="eqNovaFuncao" placeholder="Nova função (ex.: Iluminação)" autocomplete="off"><button class="btn">Adicionar</button></form></div>';
@@ -1969,16 +2002,155 @@ var equipe = {
     var ini = new Date(new Date(c.data + 'T12:00') - 60 * 864e5).toISOString().slice(0, 10);
     return Object.values(p.escalas || {}).filter(function(e){ return e.cultoId !== c.id && e.data >= ini && e.data <= c.data; }).length;
   },
+  /* ---- escala do mês (28/11, decisão dela: "Montar escala do mês" preenche o mês inteiro) ---- */
+  MESES: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+  cultosDoMes: function(mes){
+    return db.cultos.filter(function(c){ return c.data && c.data.slice(0, 7) === mes; })
+      .sort(function(a, b){ return (a.data + (a.hora || '')).localeCompare(b.data + (b.hora || '')); });
+  },
+  mesInicial: function(){
+    var p = inicio.proximo(); return p ? p.data.slice(0, 7) : hojeISO().slice(0, 7);
+  },
+  andarMes: function(n){
+    var a = +equipe.mes.slice(0, 4), m = +equipe.mes.slice(5, 7) - 1 + n;
+    a += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    equipe.mes = a + '-' + String(m + 1).padStart(2, '0');
+  },
+  passou: function(c){ return c.data < hojeISO() || inicio.acabou(c); },
+  htmlMes: function(){
+    if (!equipe.mes) equipe.mes = equipe.mesInicial();
+    var mes = equipe.mes, lista = equipe.cultosDoMes(mes), nomeMes = equipe.MESES[+mes.slice(5, 7) - 1];
+    var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Escala do mês</span>' +
+      '<button class="btn small" data-eq="abrirEquipe">Equipe</button></div><div class="wrap"><div class="card full">';
+    h += '<div class="mesTopo"><div class="row" style="gap:6px"><button class="btn small" data-eq="mesAntes" aria-label="Mês anterior">‹</button>' +
+      '<span class="mesNome">' + nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1) + ' ' + mes.slice(0, 4) + '</span>' +
+      '<button class="btn small" data-eq="mesDepois" aria-label="Próximo mês">›</button></div>' +
+      (lista.some(function(c){ return !equipe.passou(c); }) && equipe.pessoas.length ? '<button class="btn primary" data-eq="montarMes">Montar escala do mês</button>' : '') + '</div>';
+    if (equipe.erro) h += '<div class="msg bad">Sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
+    if (!equipe.pessoas.length) h += '<div class="msg">Cadastre a equipe primeiro (botão Equipe, no alto).</div>';
+    if (!lista.length) return h + '<div class="muted">Nenhum culto marcado em ' + nomeMes + '. Crie os cultos em "Cultos e eventos" e volte aqui.</div></div></div>';
+    /* colunas: cada função na ordem da lista de funções (duas vagas de Câmera = duas colunas) */
+    var cols = [];
+    lista.forEach(function(c){
+      var n = {};
+      equipe.vagas(c).forEach(function(v){
+        n[v.funcao] = (n[v.funcao] || 0) + 1;
+        if (!cols.some(function(x){ return x.f === v.funcao && x.n === n[v.funcao]; })) cols.push({f: v.funcao, n: n[v.funcao]});
+      });
+    });
+    var ordem = function(f){ var i = equipe.funcoes.indexOf(f); return i < 0 ? 99 : i; };
+    cols.sort(function(a, b){ return ordem(a.f) - ordem(b.f) || a.f.localeCompare(b.f, 'pt') || a.n - b.n; });
+    var marcas = {pendente: '', confirmado: 'confirmou', recusado: 'não pode', troca: 'pediu troca', vazio: ''};
+    h += '<div class="mesTab"><table><tr><th>Culto</th>' + cols.map(function(x){ return '<th>' + esc(x.f) + (x.n > 1 ? ' ' + x.n : '') + '</th>'; }).join('') + '</tr>';
+    lista.forEach(function(c){
+      var vagas = equipe.vagas(c), passou = equipe.passou(c);
+      h += '<tr><td class="culto"><button class="btn link small" data-eq="abrirCulto" data-c="' + esc(c.id) + '" title="Abrir a escala deste culto">' + esc(quando(c.data, c.hora)) + '</button>' +
+        (c.nome && c.nome !== 'Culto' ? '<span class="muted small" style="display:block">' + esc(c.nome) + '</span>' : '') + '</td>';
+      cols.forEach(function(x){
+        var cont = 0, k = vagas.findIndex(function(v){ return v.funcao === x.f && ++cont === x.n; });
+        if (k < 0) { h += '<td class="muted">—</td>'; return; }
+        var v = vagas[k], est = equipe.estado(c, v);
+        if (passou) { var p = equipe.pessoa(v.pessoa); h += '<td class="muted">' + esc(p ? p.nome : '—') + '</td>'; return; }
+        h += '<td><select class="' + est + '" data-mesvaga="' + esc(c.id) + '" data-k="' + k + '" aria-label="' + esc(x.f + ', ' + quando(c.data, c.hora)) + '">' + equipe.opcoes(c, v, vagas, true) + '</select>' +
+          (marcas[est] ? '<span class="marca ' + est + '">' + marcas[est] + '</span>' : '') + '</td>';
+      });
+      h += '</tr>';
+    });
+    h += '</table></div>';
+    h += '<div class="muted small" style="margin-top:8px">"Montar" preenche só as vagas vazias, revezando: quem faz a função, pode no dia e serviu menos. O que já tem pessoa não muda. Para trocar, escolha outro nome.</div></div>';
+    /* avisar: uma mensagem por pessoa com as datas dela no mês */
+    var por = equipe.daPessoaNoMes(lista);
+    var ids = Object.keys(por).sort(function(a, b){ return (equipe.pessoa(a).nome || '').localeCompare(equipe.pessoa(b).nome || '', 'pt'); });
+    if (ids.length) {
+      h += '<div class="card full"><div class="lbl">Avisar a equipe</div><div class="fchips">' + ids.map(function(id){
+        var p = equipe.pessoa(id), ok = equipe.avisados[mes + id];
+        return '<button class="' + (ok ? 'on' : '') + '" data-eq="avisarMes" data-id="' + id + '"' + (p.whatsapp ? '' : ' disabled title="Sem WhatsApp cadastrado"') + '>' + (ok ? '✓ ' : '') + esc(p.nome || 'Sem nome') + ' · ' + por[id].length + '</button>';
+      }).join('') + '</div><div class="muted small" style="margin-top:6px">Cada nome abre o WhatsApp com todas as datas da pessoa no mês e o link pessoal; é só enviar.</div></div>';
+    }
+    return h + '</div>';
+  },
+  daPessoaNoMes: function(lista){
+    var por = {};
+    lista.forEach(function(c){
+      if (equipe.passou(c)) return;
+      equipe.vagas(c).forEach(function(v){ if (v.pessoa && equipe.pessoa(v.pessoa)) (por[v.pessoa] = por[v.pessoa] || []).push({c: c, v: v}); });
+    });
+    return por;
+  },
+  montarMes: function(){
+    var lista = equipe.cultosDoMes(equipe.mes).filter(function(c){ return !equipe.passou(c); });
+    if (!lista.length || !equipe.pessoas.length) return;
+    /* quantas vezes cada um já serve: 60 dias antes do mês até o fim do mês (contando o que for sendo preenchido) */
+    var ini = iso(new Date(new Date(lista[0].data + 'T12:00') - 60 * 864e5)), fim = lista[lista.length - 1].data;
+    var conta = {}, datas = {};
+    equipe.pessoas.forEach(function(p){
+      conta[p.id] = 0; datas[p.id] = [];
+      Object.values(p.escalas || {}).forEach(function(e){ if (e.data >= ini && e.data <= fim) { conta[p.id]++; datas[p.id].push(e.data); } });
+    });
+    var dist = function(id, data){
+      var t = new Date(data + 'T12:00'), m = 1e9;
+      datas[id].forEach(function(d){ m = Math.min(m, Math.abs(new Date(d + 'T12:00') - t)); });
+      return m;
+    };
+    var feitas = 0, faltaram = 0, cultos = 0;
+    lista.forEach(function(c){
+      var vagas = equipe.vagas(c).map(function(v){ return Object.assign({}, v); }), mudou = false;
+      vagas.forEach(function(v){
+        if (v.pessoa && equipe.pessoa(v.pessoa)) return;
+        var ocupados = vagas.map(function(x){ return x.pessoa; });
+        var cand = equipe.pessoas.filter(function(p){
+          return (p.funcoes || []).indexOf(v.funcao) >= 0 && (p.indisponivel || []).indexOf(c.data) < 0 && ocupados.indexOf(p.id) < 0;
+        });
+        if (!cand.length) { faltaram++; return; }
+        cand.sort(function(a, b){ return conta[a.id] - conta[b.id] || dist(b.id, c.data) - dist(a.id, c.data) || (a.nome || '').localeCompare(b.nome || '', 'pt'); });
+        var p = cand[0];
+        v.pessoa = p.id; conta[p.id]++; datas[p.id].push(c.data); feitas++; mudou = true;
+      });
+      if (mudou) { cultos++; equipe.salvar(c, vagas); }
+    });
+    if (!feitas && !faltaram) toast('A escala do mês já está completa.');
+    else toast((feitas ? 'Preenchi ' + feitas + (feitas === 1 ? ' vaga' : ' vagas') + ' em ' + cultos + (cultos === 1 ? ' culto' : ' cultos') + '. ' : '') +
+      (faltaram ? faltaram + (faltaram === 1 ? ' vaga ficou' : ' vagas ficaram') + ' sem ninguém livre. ' : '') + (feitas ? 'Confira e avise a equipe.' : ''));
+  },
+  avisarMes: function(id){
+    var p = equipe.pessoa(id); if (!p || !p.whatsapp) return;
+    var l = equipe.daPessoaNoMes(equipe.cultosDoMes(equipe.mes))[id] || [];
+    var texto = 'Olá, ' + (p.nome || '').split(' ')[0] + '! Sua escala de ' + equipe.MESES[+equipe.mes.slice(5, 7) - 1] + ' na equipe de mídia:\n' +
+      l.map(function(x){ return '• ' + quando(x.c.data, x.c.hora) + ': *' + x.v.funcao + '*' + (x.c.nome && x.c.nome !== 'Culto' ? ' (' + x.c.nome + ')' : ''); }).join('\n') +
+      '\nConfirme ou avise se não puder por aqui: ' + linkPessoal(p.id);
+    equipe.avisados[equipe.mes + id] = true; equipe.desenhar();
+    window.open('https://wa.me/' + whats(p.whatsapp) + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+  },
+  /* Troca aceita por um colega: passa a vaga para ele (a resposta dele já vale como "confirmou"). */
+  aplicarTrocas: function(){
+    if (!nuvem.user || !equipe.pessoas.length) return;
+    var F = nuvem.m, fs = nuvem.fs;
+    equipe.trocas.forEach(function(t){
+      if (!t.para || t.aplicada || t.cancelada || equipe.aplicando[t.id]) return;
+      var c = db.cultos.find(function(x){ return x.id === t.cultoId; }), e = equipe.escalas[t.cultoId];
+      if (!c || !e || !Array.isArray(e.vagas) || !equipe.pessoa(t.para)) return;
+      equipe.aplicando[t.id] = true;
+      var vagas = e.vagas.map(function(v){ return Object.assign({}, v); }), v = vagas.find(function(x){ return x.id === t.vagaId; });
+      var vale = !!v && v.pessoa === t.de;
+      if (vale) {
+        v.pessoa = t.para; equipe.salvar(c, vagas);
+        var r = {}; r['respostas.' + t.chave] = {estado: 'confirmado', motivo: '', em: new Date(Date.now() + 5000).toISOString()};
+        equipe.mudar(t.para, r);
+      }
+      F.updateDoc(F.doc(fs, 'trocas', t.id), vale ? {aplicada: true} : {aplicada: true, ignorada: true}).catch(function(err){ console.warn(err); equipe.aplicando[t.id] = false; });
+    });
+  },
   htmlEscala: function(c){
     if (!c) return '';
     var vagas = equipe.vagas(c), salva = !!equipe.escalas[c.id];
     var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Roteiro</button><span class="t">Escala · ' + esc(c.nome || 'Culto') + ' · ' + esc(quando(c.data, c.hora)) + '</span>' +
+      '<button class="btn small" data-eq="abrirMes" data-mes="' + esc((c.data || '').slice(0, 7)) + '">Escala do mês</button>' +
       '<button class="btn small" data-eq="abrirEquipe">Equipe</button></div><div class="wrap"><div class="card full">';
     if (!equipe.pessoas.length) h += '<div class="msg">Cadastre a equipe primeiro (botão Equipe, no alto).</div>';
     if (!salva) h += '<div class="muted small">Vagas do modelo. Escolha as pessoas: a escala é salva na hora.</div>';
     vagas.forEach(function(v, k){
       var est = equipe.estado(c, v), p = equipe.pessoa(v.pessoa), r = p && (p.respostas || {})[equipe.chave(c, v)];
-      var nomes = {vazio: 'Sem pessoa', pendente: 'Esperando resposta', confirmado: 'Confirmou', recusado: 'Não pode'};
+      var nomes = {vazio: 'Sem pessoa', pendente: 'Esperando resposta', confirmado: 'Confirmou', recusado: 'Não pode', troca: 'Pediu troca'};
       h += '<div class="vaga"><select data-vaga="funcao" data-k="' + k + '" aria-label="Função">' + equipe.funcoes.concat(equipe.funcoes.indexOf(v.funcao) < 0 ? [v.funcao] : []).map(function(f){
           return '<option' + (f === v.funcao ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' +
         '<select data-vaga="pessoa" data-k="' + k + '" aria-label="Pessoa">' + equipe.opcoes(c, v, vagas) + '</select>' +
@@ -1991,7 +2163,7 @@ var equipe = {
     h += '<div class="muted small" style="margin-top:6px">"Avisar" abre o WhatsApp com a mensagem e o link pessoal; é só enviar. A pessoa responde pelo link.</div>';
     return h + '</div></div>';
   },
-  opcoes: function(c, v, vagas){
+  opcoes: function(c, v, vagas, curto){
     var outros = vagas.filter(function(x){ return x !== v && x.pessoa; }).map(function(x){ return x.pessoa; });
     var lista = equipe.pessoas.map(function(p){
       var faz = (p.funcoes || []).indexOf(v.funcao) >= 0, nao = (p.indisponivel || []).indexOf(c.data) >= 0, ja = outros.indexOf(p.id) >= 0;
@@ -2007,7 +2179,8 @@ var equipe = {
       var nota = x.nao ? ' · não pode nesse dia' : x.ja ? ' · já está em outra vaga' : !x.faz ? ' · não é da função' : ' · serviu ' + x.n + '× em 60 dias';
       var dica = !sugerido && x.faz && !x.nao && !x.ja ? ' ★ sugerido' : '';
       if (dica) sugerido = true;
-      h += '<option value="' + x.p.id + '"' + (x.p.id === v.pessoa ? ' selected' : '') + (x.nao && x.p.id !== v.pessoa ? ' disabled' : '') + '>' + esc(x.p.nome || 'Sem nome') + dica + nota + '</option>';
+      var sel = x.p.id === v.pessoa;
+      h += '<option value="' + x.p.id + '"' + (sel ? ' selected' : '') + (x.nao && !sel ? ' disabled' : '') + '>' + esc(x.p.nome || 'Sem nome') + (curto && sel ? '' : dica + nota) + '</option>';
     });
     return h;
   },
@@ -2045,6 +2218,11 @@ var equipe = {
     var a = b.dataset.eq, c = culto();
     if (a === 'fechar') { equipe.fechar(); return true; }
     if (a === 'abrirEquipe') { equipe.abrir('equipe'); return true; }
+    if (a === 'abrirMes') { equipe.mes = b.dataset.mes || equipe.mes || equipe.mesInicial(); equipe.abrir('mes'); return true; }
+    if (a === 'mesAntes' || a === 'mesDepois') { equipe.andarMes(a === 'mesAntes' ? -1 : 1); equipe.desenhar(); return true; }
+    if (a === 'montarMes') { equipe.montarMes(); return true; }
+    if (a === 'avisarMes') { equipe.avisarMes(b.dataset.id); return true; }
+    if (a === 'abrirCulto') { inicio.acao({dataset: {ini: 'escala', d: b.dataset.c}}); return true; }
     if (a === 'tirarFuncao') { var f = equipe.funcoes[+b.dataset.k]; dialogo('Tirar a função "' + f + '"?', 'As pessoas continuam na equipe; só a função sai da lista.', 'Tirar', function(){ equipe.funcoes.splice(+b.dataset.k, 1); equipe.perfil({funcoes: equipe.funcoes}); equipe.desenhar(); }); return true; }
     if (a === 'funcaoPessoa') { var p = equipe.pessoa(b.dataset.id); if (!p) return true; var l = (p.funcoes || []).slice(), i = l.indexOf(b.dataset.f); if (i >= 0) l.splice(i, 1); else l.push(b.dataset.f); p.funcoes = l; equipe.mudar(p.id, {funcoes: l}); equipe.desenhar(); return true; }
     if (a === 'copiarLink') { var link = linkPessoal(b.dataset.id); (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function(){ toast('Link pessoal copiado.'); }, function(){ prompt('Copie o link:', link); }); return true; }
@@ -2058,6 +2236,11 @@ var equipe = {
     return true;
   },
   mudanca: function(t){
+    if (t.dataset.mesvaga) {
+      var cm = db.cultos.find(function(x){ return x.id === t.dataset.mesvaga; }); if (!cm) return;
+      var vm = equipe.vagas(cm).map(function(v){ return Object.assign({}, v); }); if (!vm[+t.dataset.k]) return;
+      vm[+t.dataset.k].pessoa = t.value; equipe.salvar(cm, vm); return;
+    }
     var c = culto();
     if (t.dataset.vaga && c) {
       var vagas = equipe.vagas(c).map(function(v){ return Object.assign({}, v); }), v = vagas[+t.dataset.k]; if (!v) return;
@@ -2791,7 +2974,7 @@ document.addEventListener('input', function(e){
   atualizarStatus();
 });
 document.addEventListener('change', function(e){
-  if (e.target.dataset && (e.target.dataset.vaga || e.target.dataset.eqcampo)) return equipe.mudanca(e.target);
+  if (e.target.dataset && (e.target.dataset.vaga || e.target.dataset.eqcampo || e.target.dataset.mesvaga)) return equipe.mudanca(e.target);
   if (e.target.dataset && plano.mudanca(e.target)) return;
   var i = item();
   if (i && e.target.id === 'iDestino') { i.destino = e.target.value; salvar(); atualizarLinha(i); atualizarStatus(); if (i.tipo === 'imagem' || i.tipo === 'video') renderEditor(); }
@@ -2860,31 +3043,85 @@ function paginaPessoal(cfg, cod){
   var el = document.createElement('section'); el.className = 'live'; el.id = 'pessoal'; el.style.display = 'flex';
   document.body.appendChild(el);
   el.innerHTML = '<div class="bar"><span class="t">PROJETO LIVE · Escala</span></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
-  var ref = null, F = null, dados = null, motivoDe = null;
+  var ref = null, F = null, fs = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {};
+  /* este celular passa a saber quem é a pessoa: é assim que ela pode assumir uma troca (?t=) sem senha */
+  try { localStorage.setItem('somunEquipe', cod); } catch (e) {}
   Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js')]).then(function(mods){
     F = mods[1];
-    var fs = F.getFirestore(mods[0].initializeApp(cfg));
+    fs = F.getFirestore(mods[0].initializeApp(cfg));
     ref = F.doc(fs, 'equipe', cod);
-    F.onSnapshot(ref, function(d){ dados = d.exists() ? d.data() : null; desenhar(); },
+    F.onSnapshot(ref, function(d){ dados = d.exists() ? d.data() : null; ouvirTrocas(); desenhar(); },
       function(e){ console.warn(e); dados = null; desenhar(); });
   });
+  /* pedidos de troca desta pessoa (dados.trocas: chave da escala -> código do pedido) */
+  function ouvirTrocas(){
+    Object.values((dados && dados.trocas) || {}).forEach(function(id){
+      if (ouvindo[id]) return;
+      ouvindo[id] = true;
+      F.onSnapshot(F.doc(fs, 'trocas', id), function(d){ trocas[id] = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); });
+    });
+  }
+  function linkTroca(id){ return location.origin + location.pathname + '?t=' + id; }
+  function textoTroca(e, id){
+    return 'Oi, pessoal! Não vou poder servir de *' + e.funcao + '* no *' + (e.culto || 'culto') + '* (' + quando(e.data, e.hora) + ').\n' +
+      'Alguém pode assumir? Quem puder, é só abrir: ' + linkTroca(id);
+  }
+  function pedirTroca(k){
+    var e = (dados.escalas || {})[k]; if (!e) return;
+    var id = codigo();
+    /* o WhatsApp abre já no clique (depois de esperar a internet o navegador bloquearia) */
+    window.open('https://wa.me/?text=' + encodeURIComponent(textoTroca(e, id)), '_blank', 'noopener');
+    var agora = new Date().toISOString();
+    F.setDoc(F.doc(fs, 'trocas', id), {owner: dados.owner, de: cod, deNome: dados.nome || '', cultoId: e.cultoId, vagaId: k.slice(e.cultoId.length + 1), chave: k,
+      funcao: e.funcao, culto: e.culto || '', data: e.data || '', hora: e.hora || '', para: null, paraNome: '', aceitoEm: '', criadoEm: agora,
+      cancelada: false, aplicada: false, visto: false})
+      .then(function(){
+        var c = {}; c['trocas.' + k] = id; c['respostas.' + k] = {estado: 'troca', motivo: '', em: agora}; salvar(c);
+      }, function(err){ console.warn(err); toast('Não deu para criar o pedido. Confira a internet e tente de novo.'); });
+    escolhaDe = null; desenhar();
+  }
+  function cancelarTroca(k){
+    var id = (dados.trocas || {})[k]; if (!id) return;
+    F.updateDoc(F.doc(fs, 'trocas', id), {cancelada: true}).then(function(){
+      var c = {}; c['trocas.' + k] = F.deleteField(); c['respostas.' + k] = {estado: 'pendente', motivo: '', em: new Date().toISOString()}; salvar(c);
+    }, function(err){ console.warn(err); toast('Não deu para cancelar (talvez alguém já tenha assumido).'); });
+  }
   function salvar(campos){ campos.vistoEm = new Date().toISOString(); F.updateDoc(ref, campos).catch(function(e){ console.warn(e); toast('Não deu para enviar. Confira a internet e tente de novo.'); }); }
   function desenhar(){
     var w = el.querySelector('.wrap');
     if (!dados) { w.innerHTML = '<div class="card full">Este link não vale mais. Peça um novo ao diretor da sua igreja.</div>'; return; }
-    var hoje = hojeISO(), nomes = {pendente: 'Esperando sua resposta', confirmado: 'Você confirmou', recusado: 'Você avisou que não pode'};
-    var lista = Object.keys(dados.escalas || {}).map(function(k){ return Object.assign({chave: k}, dados.escalas[k]); })
-      .filter(function(e){ return e.data >= hoje; }).sort(function(a, b){ return (a.data + a.hora).localeCompare(b.data + b.hora); });
+    var hoje = hojeISO(), nomes = {pendente: 'Esperando sua resposta', confirmado: 'Você confirmou', recusado: 'Você avisou que não pode', troca: 'Você pediu troca'};
+    var lista = Object.keys(dados.escalas || {}).map(function(k){ return Object.assign({chave: k}, dados.escalas[k]); });
+    /* vagas que a pessoa assumiu numa troca e o diretor ainda não abriu o Diretor (já valem) */
+    Object.keys(dados.assumidas || {}).forEach(function(id){
+      var a = dados.assumidas[id];
+      if (a && !(dados.escalas || {})[a.chave]) lista.push(Object.assign({assumida: true}, a));
+    });
+    lista = lista.filter(function(e){ return e.data >= hoje; }).sort(function(a, b){ return (a.data + a.hora).localeCompare(b.data + b.hora); });
     var h = '<div class="card full"><div class="big" style="font-size:22px;font-weight:700">Olá, ' + esc((dados.nome || '').split(' ')[0]) + '!</div>' +
       '<div class="muted small">Aqui ficam as suas escalas e demandas na equipe de mídia.</div></div>';
     h += '<div class="card full"><div class="lbl">Próximas escalas</div>';
     if (!lista.length) h += '<div class="muted">Nenhuma escala marcada por enquanto.</div>';
     lista.forEach(function(e){
+      var topo = '<div style="border-top:1px solid var(--line);padding:12px 0;display:flex;flex-direction:column;gap:8px">' +
+        '<div><b>' + esc(e.funcao) + '</b> · ' + esc(e.culto) + '</div><div class="muted">' + esc(quando(e.data, e.hora)) + '</div>';
+      if (e.assumida) { h += topo + '<div><span class="estado confirmado">Você assumiu' + (e.deNome ? ' (no lugar de ' + esc(e.deNome.split(' ')[0]) + ')' : '') + '</span></div></div>'; return; }
       var r = (dados.respostas || {})[e.chave], est = r && r.em >= e.atribuidoEm ? r.estado : 'pendente';
-      h += '<div style="border-top:1px solid var(--line);padding:12px 0;display:flex;flex-direction:column;gap:8px">' +
-        '<div><b>' + esc(e.funcao) + '</b> · ' + esc(e.culto) + '</div><div class="muted">' + esc(quando(e.data, e.hora)) + '</div>' +
-        '<div><span class="estado ' + est + '">' + nomes[est] + (est === 'recusado' && r.motivo ? ': ' + esc(r.motivo) : '') + '</span></div>';
-      if (motivoDe === e.chave) h += '<form class="send" data-pmotivo="' + e.chave + '"><input id="pMotivo" placeholder="Motivo (opcional)" autocomplete="off"><button class="btn primary">Enviar</button></form>';
+      var tid = (dados.trocas || {})[e.chave], tr = tid && trocas[tid];
+      if (est === 'troca' && tr && tr.para) {
+        h += topo + '<div><span class="estado confirmado">' + esc((tr.paraNome || 'Um colega').split(' ')[0]) + ' assumiu esta vaga ✓</span></div><div class="muted small">Você não precisa ir. Obrigado por avisar!</div></div>';
+        return;
+      }
+      h += topo + '<div><span class="estado ' + est + '">' + (nomes[est] || nomes.pendente) + (est === 'recusado' && r.motivo ? ': ' + esc(r.motivo) : '') + '</span></div>';
+      if (est === 'troca') {
+        h += '<div class="muted small">Esperando um colega assumir. Quem faz ' + esc(e.funcao.toLowerCase()) + ' e está livre pode abrir o seu pedido.</div>' +
+          '<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn" data-ptroca="mandar" data-k="' + e.chave + '">Mandar de novo</button>' +
+          '<button class="btn" data-ptroca="avisar" data-k="' + e.chave + '">Ninguém pode: avisar o diretor</button>' +
+          '<button class="btn link" data-ptroca="cancelar" data-k="' + e.chave + '">Cancelar pedido (vou poder)</button></div>';
+      } else if (motivoDe === e.chave) h += '<form class="send" data-pmotivo="' + e.chave + '"><input id="pMotivo" placeholder="Motivo (opcional)" autocomplete="off"><button class="btn primary">Avisar o diretor</button></form>';
+      else if (escolhaDe === e.chave) h += '<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn primary" data-ptroca="pedir" data-k="' + e.chave + '">Pedir troca</button>' +
+        '<button class="btn" data-ptroca="avisar" data-k="' + e.chave + '">Só avisar o diretor</button><button class="btn link" data-ptroca="voltar">Voltar</button></div>' +
+        '<div class="muted small">Pedir troca abre o WhatsApp com o pedido pronto para mandar aos colegas. O primeiro que puder assume a vaga.</div>';
       else h += '<div class="row" style="justify-content:flex-start;gap:8px"><button class="btn primary" data-presp="confirmado" data-k="' + e.chave + '">Confirmo</button>' +
         '<button class="btn" data-presp="recusado" data-k="' + e.chave + '">Não posso</button></div>';
       h += '</div>';
@@ -2924,8 +3161,23 @@ function paginaPessoal(cfg, cod){
   el.addEventListener('click', function(e){
     var b = e.target.closest('[data-presp]');
     if (b) {
-      if (b.dataset.presp === 'recusado') { motivoDe = b.dataset.k; desenhar(); return; }
+      if (b.dataset.presp === 'recusado') { escolhaDe = b.dataset.k; motivoDe = null; desenhar(); return; }
       var c = {}; c['respostas.' + b.dataset.k] = {estado: 'confirmado', motivo: '', em: new Date().toISOString()}; salvar(c); return;
+    }
+    var tb = e.target.closest('[data-ptroca]');
+    if (tb) {
+      var tk = tb.dataset.k, ta = tb.dataset.ptroca;
+      if (ta === 'voltar') { escolhaDe = null; desenhar(); }
+      else if (ta === 'pedir') pedirTroca(tk);
+      else if (ta === 'avisar') {
+        escolhaDe = null; motivoDe = tk;
+        var idA = (dados.trocas || {})[tk];
+        if (idA) F.updateDoc(F.doc(fs, 'trocas', idA), {cancelada: true}).then(function(){ var c4 = {}; c4['trocas.' + tk] = F.deleteField(); salvar(c4); }, function(err){ console.warn(err); });
+        desenhar();
+      }
+      else if (ta === 'cancelar') cancelarTroca(tk);
+      else if (ta === 'mandar') { var ee = (dados.escalas || {})[tk], idM = (dados.trocas || {})[tk]; if (ee && idM) window.open('https://wa.me/?text=' + encodeURIComponent(textoTroca(ee, idM)), '_blank', 'noopener'); }
+      return;
     }
     var n = e.target.closest('[data-pnao]'); if (n) salvar({indisponivel: F.arrayRemove(n.dataset.pnao)});
     var dm = e.target.closest('[data-pdem]');
@@ -2948,10 +3200,71 @@ function paginaPessoal(cfg, cod){
   });
 }
 
+/* ---------------- pedido de troca (?t=<código>, sem senha; 28/11) ----------------
+ * O colega abre o link que veio no WhatsApp. Este celular sabe quem ele é se ele já abriu o link pessoal
+ * aqui (somunEquipe). Pode assumir quem faz a função, está livre no dia e não está nesse culto; o primeiro
+ * que assumir fica com a vaga (as regras recusam o segundo). */
+function paginaTroca(cfg, id){
+  document.getElementById('app').style.display = 'none';
+  var el = document.createElement('section'); el.className = 'live'; el.id = 'pessoal'; el.style.display = 'flex';
+  document.body.appendChild(el);
+  el.innerHTML = '<div class="bar"><span class="t">Pedido de troca</span></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
+  var meu = ''; try { meu = localStorage.getItem('somunEquipe') || ''; } catch (e) {}
+  var F = null, fs = null, troca, eu, enviando = false, erro = '';
+  Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js')]).then(function(mods){
+    F = mods[1];
+    fs = F.getFirestore(mods[0].initializeApp(cfg));
+    F.onSnapshot(F.doc(fs, 'trocas', id), function(d){ troca = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); troca = null; desenhar(); });
+    if (meu) F.onSnapshot(F.doc(fs, 'equipe', meu), function(d){ eu = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); eu = null; desenhar(); });
+    else { eu = null; desenhar(); }
+  });
+  function cartao(t){
+    return '<div class="card full"><div class="muted small">' + esc((t.deNome || 'Um colega').split(' ')[0]) + ' pediu troca</div>' +
+      '<div style="font-size:20px;font-weight:700;margin-top:4px">' + esc(t.funcao) + '</div>' +
+      '<div>' + esc(t.culto || 'Culto') + ' · ' + esc(quando(t.data, t.hora)) + '</div>';
+  }
+  function desenhar(){
+    var w = el.querySelector('.wrap'); if (troca === undefined || eu === undefined) return;
+    if (!troca) { w.innerHTML = '<div class="card full">Este pedido de troca não existe mais.</div>'; return; }
+    var t = troca, h = cartao(t), meuLink = meu ? '<a class="btn" href="?e=' + encodeURIComponent(meu) + '">Ver minhas escalas</a>' : '';
+    var fim = function(txt, botao){ return h + '<div class="msg" style="margin-top:10px">' + txt + '</div>' + (botao ? '<div class="row" style="justify-content:flex-start;margin-top:10px">' + botao + '</div>' : '') + '</div>'; };
+    if (t.para && t.para === meu) w.innerHTML = fim('Você assumiu esta vaga ✓ Ela já está nas suas escalas. Obrigado!', meuLink);
+    else if (t.para) w.innerHTML = fim(esc((t.paraNome || 'Outro colega').split(' ')[0]) + ' já assumiu esta vaga. Obrigado mesmo assim!');
+    else if (t.cancelada) w.innerHTML = fim('Esse pedido foi cancelado.');
+    else if ((t.data || '') < hojeISO()) w.innerHTML = fim('Esse culto já passou.');
+    else if (!eu || eu.owner !== t.owner) w.innerHTML = fim('Para assumir, abra primeiro o <b>seu link pessoal</b> (o que o diretor mandou para você) neste celular. Depois abra este pedido de novo.');
+    else if (meu === t.de) w.innerHTML = fim('Este é o seu pedido. Quando um colega assumir, aparece nas suas escalas.', meuLink);
+    else if ((eu.funcoes || []).indexOf(t.funcao) < 0) w.innerHTML = fim('Só quem faz ' + esc(t.funcao.toLowerCase()) + ' pode assumir esta vaga.');
+    else if ((eu.indisponivel || []).indexOf(t.data) >= 0) w.innerHTML = fim('Você marcou que não pode nesse dia.', meuLink);
+    else if (Object.values(eu.escalas || {}).some(function(e){ return e.cultoId === t.cultoId; }) || Object.values(eu.assumidas || {}).some(function(e){ return e.cultoId === t.cultoId; }))
+      w.innerHTML = fim('Você já está na escala desse culto.', meuLink);
+    else w.innerHTML = h + '<div class="row" style="justify-content:flex-start;margin-top:12px"><button class="btn primary" data-assumir' + (enviando ? ' disabled' : '') + '>' + (enviando ? 'Assumindo…' : 'Assumir esta vaga') + '</button></div>' +
+      (erro ? '<div class="msg bad" style="margin-top:10px">' + erro + '</div>' : '') +
+      '<div class="muted small" style="margin-top:8px">Você fica com a vaga na hora; ' + esc((t.deNome || 'quem pediu').split(' ')[0]) + ' e o diretor ficam sabendo.</div></div>';
+  }
+  el.addEventListener('click', function(e){
+    if (!e.target.closest('[data-assumir]') || enviando || !troca || !eu) return;
+    enviando = true; erro = ''; desenhar();
+    var agora = new Date().toISOString(), t = troca;
+    F.updateDoc(F.doc(fs, 'trocas', id), {para: meu, paraNome: eu.nome || '', aceitoEm: agora}).then(function(){
+      var c = {vistoEm: agora};
+      c['assumidas.' + id] = {chave: t.chave, cultoId: t.cultoId, culto: t.culto || '', data: t.data || '', hora: t.hora || '', funcao: t.funcao, deNome: t.deNome || '', em: agora};
+      return F.updateDoc(F.doc(fs, 'equipe', meu), c);
+    }).then(function(){ enviando = false; desenhar(); }, function(err){
+      console.warn(err); enviando = false;
+      erro = 'Não deu para assumir. Talvez outro colega tenha assumido antes; se não, confira a internet e tente de novo.';
+      desenhar();
+    });
+  });
+}
+
 var cfg = window.PL_FIREBASE;
-var codigoPessoal = new URLSearchParams(location.search).get('e');
+var parametros = new URLSearchParams(location.search);
+var codigoPessoal = parametros.get('e'), codigoTroca = parametros.get('t');
 if (codigoPessoal && cfg && cfg.apiKey) {
   paginaPessoal(cfg, codigoPessoal);
+} else if (codigoTroca && cfg && cfg.apiKey) {
+  paginaTroca(cfg, codigoTroca);
 } else if (cfg && cfg.apiKey && cfg.projectId) {
   /* Na conta, o que vale é o que está no Firestore (o cache do modo de teste não entra). */
   db = {cultos: []};
