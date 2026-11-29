@@ -219,6 +219,11 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
 .estado.vazio{background:var(--line);color:var(--muted)}
 .estado.troca{background:rgba(242,184,75,.15);color:#f2b84b}
 @media (max-width: 900px){ .eqRow,.vaga{grid-template-columns:1fr} }
+/* tarefas de cada função (29/11) */
+.funcRow{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.fchips button.tarefaF{background:none;border-style:dashed}
+.tag{font-size:11px;padding:1px 7px;border-radius:8px;background:var(--line);color:var(--muted);margin-left:6px;font-weight:400}
+@media (max-width: 900px){ .funcRow{grid-template-columns:1fr} }
 /* escala do mês (28/11) */
 .mesTopo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-bottom:10px}
 .mesTopo .mesNome{font-size:17px;font-weight:600;min-width:130px;text-align:center}
@@ -852,7 +857,7 @@ var inicio = {
     var d = b.dataset.d || '';
     var a = b.dataset.ini;
     if (a === 'home') { ui.cultoId = null; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; return render(); }
-    if (a === 'novo') return novoCulto();
+    if (a === 'novo') { if (!modelos.lista.length || !b.getBoundingClientRect) return novoCulto(); var rn = b.getBoundingClientRect(); return menu(rn.left, rn.bottom + 6, modelos.opcoes(false)); }
     if (a === 'culto') { ui.cultoId = d; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; return render(); }
     if (a === 'item') { var p = d.split('|'); ui.cultoId = p[0]; ui.eventoId = null; ui.itemId = p[1]; ui.tarefaId = null; ui.view = 'item'; render();
       var f = document.getElementById('iVertical') || document.getElementById('iLink') || document.getElementById('iLetra'); if (f) f.focus(); return; }
@@ -1308,6 +1313,64 @@ function novoCulto(base, data){
   salvar(); render();
   var n = document.getElementById('cNome'); if (n) { n.focus(); n.select(); }
 }
+/* ---------------- modelos de culto (29/11) ----------------
+ * perfis/<uid>.modelos: [{id, nome, hora, dia (0 = domingo), itens: [{tipo, titulo, destino}], vagas: [funções]}]
+ * Um culto pronto vira modelo pelo botão direito; no "+ Novo" o culto nasce dele: a ordem do roteiro (músicas
+ * e arquivos em branco) e as vagas da escala. */
+var modelos = {
+  lista: [],
+  gravar: function(){ if (nuvem.user) equipe.perfil({modelos: modelos.lista}); },
+  salvarComo: function(c){
+    dialogo('Salvar como modelo', '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px"><input id="mdNome" value="' + esc(c.nome || 'Culto') + '" autocomplete="off" style="background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;color:var(--text)">' +
+      '<div class="muted small">Guarda a ordem do roteiro (sem as músicas e os arquivos), o dia da semana, o horário e as vagas da escala. Com o mesmo nome, substitui o modelo antigo.</div></div>', 'Salvar', function(){});
+    var bg = [].slice.call(document.querySelectorAll('.dialogBg')).pop(), inp = document.getElementById('mdNome'); inp.focus(); inp.select();
+    bg.querySelector('[data-ok]').onclick = function(){
+      var nome = inp.value.trim(); if (!nome) { inp.focus(); return; }
+      var d = parseData(c.data);
+      var m = {id: uid(), nome: nome, hora: c.hora || '', dia: d ? d.getDay() : 0,
+        itens: c.itens.map(function(i){ return {tipo: i.tipo, titulo: i.tipo === 'musica' ? '' : (i.titulo || ''), destino: i.destino}; }),
+        vagas: nuvem.user ? equipe.vagas(c).map(function(v){ return v.funcao; }) : equipe.modelo.slice()};
+      var k = modelos.lista.findIndex(function(x){ return x.nome.toLowerCase() === nome.toLowerCase(); });
+      if (k >= 0) { m.id = modelos.lista[k].id; modelos.lista[k] = m; } else modelos.lista.push(m);
+      bg.remove(); modelos.gravar(); render();
+      toast('Modelo "' + nome + '" salvo. Use no "+ Novo".');
+    };
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') bg.querySelector('[data-ok]').click(); });
+  },
+  /* próximo dia da semana do modelo que ainda não tem culto com esse nome */
+  proximaData: function(m){
+    var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + 1);
+    while (d.getDay() !== (+m.dia || 0)) d.setDate(d.getDate() + 1);
+    for (var n = 0; n < 60; n++) {
+      var s = iso(d);
+      if (!db.cultos.some(function(c){ return c.data === s && (c.nome || '') === m.nome; })) return s;
+      d.setDate(d.getDate() + 7);
+    }
+    return iso(d);
+  },
+  usar: function(m){
+    var c = {id: uid(), nome: m.nome, data: modelos.proximaData(m), hora: m.hora || '19:00', versoes: [],
+      itens: (m.itens || []).map(function(i){ return {id: uid(), tipo: i.tipo, titulo: i.titulo || '', destino: i.destino || TIPOS[i.tipo].destinos[0], letra: '', link: '', obs: ''}; })};
+    db.cultos.push(c); ui.cultoId = c.id; ui.itemId = null; ui.eventoId = null; ui.tarefaId = null; ui.redes = false; ui.view = 'roteiro';
+    salvar();
+    if (nuvem.user && (m.vagas || []).length) equipe.salvar(c, m.vagas.map(function(f){ return {id: uid(), funcao: f, pessoa: ''}; }));
+    render();
+    toast('Culto criado do modelo "' + m.nome + '". Confira a data.');
+  },
+  tirar: function(m){
+    dialogo('Tirar o modelo "' + m.nome + '"?', 'Os cultos já criados com ele não mudam.', 'Tirar', function(){
+      modelos.lista = modelos.lista.filter(function(x){ return x.id !== m.id; }); modelos.gravar(); render();
+    });
+  },
+  /* opções do "+ Novo": um por modelo, em branco e evento */
+  opcoes: function(comEvento){
+    var l = modelos.lista.map(function(m){ return {t: m.nome + ' (' + DIAS[+m.dia || 0] + (m.hora ? ' ' + m.hora : '') + ')', f: function(){ modelos.usar(m); }}; });
+    l.push({t: modelos.lista.length ? 'Culto em branco' : 'Culto', f: function(){ novoCulto(); }});
+    if (comEvento) l.push({t: 'Evento (acampamento, conferência…)', f: function(){ plano.novoEvento(''); }});
+    if (modelos.lista.length) { l.push('-'); modelos.lista.forEach(function(m){ l.push({t: 'Tirar o modelo "' + m.nome + '"', perigo: true, f: function(){ modelos.tirar(m); }}); }); }
+    return l;
+  }
+};
 function novoItem(tipo){
   var c = culto(); if (!c) return;
   var i = {id: uid(), tipo: tipo, titulo: '', destino: TIPOS[tipo].destinos[0], letra: '', link: '', obs: ''};
@@ -1516,6 +1579,7 @@ function menuCulto(id, x, y){
   var c = db.cultos.find(function(k){ return k.id === id; }); if (!c) return;
   menu(x, y, [
     {t: 'Duplicar para o próximo domingo', f: function(){ novoCulto(c); }},
+    {t: 'Salvar como modelo', f: function(){ modelos.salvarComo(c); }},
     '-',
     {t: 'Apagar culto', perigo: true, f: function(){
       dialogo('Apagar este culto?', esc(c.nome) + ' · ' + esc(dataCurta(c)) + '. As versões publicadas somem junto.', 'Apagar', function(){
@@ -1910,13 +1974,25 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && conf
  *   mostram). O Diretor, quando abre, passa a vaga para quem assumiu e avisa no Início. */
 var FUNCOES = ['Projeção', 'Transmissão', 'Câmera', 'Som', 'Fotos'];
 var MODELO = ['Projeção', 'Transmissão', 'Câmera'];
+/* O que cada função entrega depois do culto (29/11, ideia dela): vira tarefa sozinha para quem for
+ * escalado nela. dias: prazo contado da data do culto (negativo = antes). Guardado em perfis/<uid>.tarefasFuncao. */
+var TAREFAS_PADRAO = {'Fotos': [{titulo: 'Fotos do culto', dias: 1}]};
+function prazoTexto(d){
+  d = +d || 0;
+  if (d === 0) return 'no dia';
+  if (d === 7) return '1 semana depois';
+  if (d === -7) return '1 semana antes';
+  return Math.abs(d) + (Math.abs(d) === 1 ? ' dia ' : ' dias ') + (d < 0 ? 'antes' : 'depois');
+}
+var PRAZOS = [-7, -3, -2, -1, 0, 1, 2, 3, 7];
+function somaDias(data, n){ return data ? iso(new Date(new Date(data + 'T12:00').getTime() + (+n || 0) * 864e5)) : ''; }
 var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 function codigo(){ var a = new Uint8Array(18), t = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', s = ''; crypto.getRandomValues(a); a.forEach(function(n){ s += t[n % t.length]; }); return s; }
 function linkPessoal(id){ return location.origin + location.pathname + '?e=' + id; }
 function quando(data, hora){ var d = new Date(data + 'T12:00'); return isNaN(d) ? (data || '') : DIAS[d.getDay()] + ' ' + data.slice(8, 10) + '/' + data.slice(5, 7) + (hora ? ' às ' + hora : ''); }
 function whats(n){ var d = String(n || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d; }
 var equipe = {
-  pessoas: [], funcoes: FUNCOES.slice(), modelo: MODELO.slice(), escalas: {}, trocas: [], aplicando: {}, avisados: {}, mes: '', parar_: [], aberto: null,
+  pessoas: [], funcoes: FUNCOES.slice(), modelo: MODELO.slice(), tarefasFuncao: JSON.parse(JSON.stringify(TAREFAS_PADRAO)), escalas: {}, trocas: [], aplicando: {}, avisados: {}, mes: '', parar_: [], aberto: null,
   ouvir: function(){
     equipe.parar();
     var F = nuvem.m, fs = nuvem.fs, u = nuvem.user.uid;
@@ -1938,6 +2014,8 @@ var equipe = {
       var x = d.exists() ? d.data() : {};
       if (Array.isArray(x.funcoes) && x.funcoes.length) equipe.funcoes = x.funcoes;
       if (Array.isArray(x.modeloEscala)) equipe.modelo = x.modeloEscala;
+      if (x.tarefasFuncao && typeof x.tarefasFuncao === 'object') equipe.tarefasFuncao = x.tarefasFuncao;
+      if (Array.isArray(x.modelos)) modelos.lista = x.modelos;
       equipe.desenhar();
     }, function(){});
   },
@@ -1963,9 +2041,11 @@ var equipe = {
   htmlEquipe: function(){
     var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Equipe de mídia</span>' +
       '<button class="btn small" data-eq="abrirMes">Escala do mês</button></div><div class="wrap">';
-    h += '<div class="card full"><div class="lbl">Funções</div><div class="fchips">' + equipe.funcoes.map(function(f, k){
-      return '<button data-eq="tirarFuncao" data-k="' + k + '" title="Tirar esta função">' + esc(f) + ' ×</button>';
-    }).join('') + '</div><form class="send" data-eqform="funcao"><input id="eqNovaFuncao" placeholder="Nova função (ex.: Iluminação)" autocomplete="off"><button class="btn">Adicionar</button></form></div>';
+    h += '<div class="card full"><div class="lbl">Funções</div><div class="muted small">O que a função entrega vira tarefa sozinha para quem for escalado nela em cada culto.</div>' + equipe.funcoes.map(function(f, k){
+      return '<div class="funcRow"><div class="fchips"><button data-eq="tirarFuncao" data-k="' + k + '" title="Tirar esta função">' + esc(f) + ' ×</button></div><div class="fchips">' +
+        equipe.tarefasDe(f).map(function(x, j){ return '<button class="tarefaF" data-eq="editarTarefaF" data-f="' + esc(f) + '" data-j="' + j + '" title="Mudar ou tirar">' + esc(x.titulo) + ' · ' + prazoTexto(x.dias) + '</button>'; }).join('') +
+        '<button data-eq="novaTarefaF" data-f="' + esc(f) + '" title="O que esta função entrega em cada culto">+ entrega</button></div></div>';
+    }).join('') + '<form class="send" data-eqform="funcao"><input id="eqNovaFuncao" placeholder="Nova função (ex.: Iluminação)" autocomplete="off"><button class="btn">Adicionar</button></form></div>';
     h += '<div class="card full"><div class="lbl">Pessoas · ' + equipe.pessoas.length + '</div>';
     if (equipe.erro) h += '<div class="msg bad">Sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
     h += '<form class="send" data-eqform="pessoa"><input id="eqNome" placeholder="Nome" autocomplete="off" required><input id="eqWhats" placeholder="WhatsApp com DDD" inputmode="tel" autocomplete="off"><button class="btn primary">Adicionar pessoa</button></form>';
@@ -2001,6 +2081,58 @@ var equipe = {
     /* quantas vezes serviu nos 60 dias antes deste culto (sem contar este) */
     var ini = new Date(new Date(c.data + 'T12:00') - 60 * 864e5).toISOString().slice(0, 10);
     return Object.values(p.escalas || {}).filter(function(e){ return e.cultoId !== c.id && e.data >= ini && e.data <= c.data; }).length;
+  },
+  /* ---- tarefas de cada função (29/11) ---- */
+  tarefasDe: function(f){ return (equipe.tarefasFuncao[f] || []).filter(function(x){ return x && x.titulo; }); },
+  janelaTarefaF: function(f, j){
+    var atual = j >= 0 ? equipe.tarefasDe(f)[j] : null;
+    dialogo(atual ? 'Entrega de ' + f : 'Nova entrega de ' + f,
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">' +
+      '<input id="tfTitulo" value="' + esc(atual ? atual.titulo : '') + '" placeholder="Ex.: Fotos do culto" autocomplete="off" style="background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;color:var(--text)">' +
+      '<label class="muted small">Prazo, contado da data do culto</label>' +
+      '<select id="tfDias" style="background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;color:var(--text)">' + PRAZOS.map(function(d){
+        return '<option value="' + d + '"' + ((atual ? +atual.dias : 1) === d ? ' selected' : '') + '>' + prazoTexto(d) + '</option>'; }).join('') + '</select>' +
+      (atual ? '<button class="btn link small" id="tfTirar" style="align-self:flex-start;color:#ff8a80">Tirar esta entrega</button>' : '') +
+      '<div class="muted small">Vale para os próximos cultos (e para quem for escalado de agora em diante).</div></div>',
+      'Salvar', function(){});
+    var bg = [].slice.call(document.querySelectorAll('.dialogBg')).pop(), inp = document.getElementById('tfTitulo'); inp.focus();
+    var gravar = function(lista){ equipe.tarefasFuncao[f] = lista; if (!lista.length) delete equipe.tarefasFuncao[f]; equipe.perfil({tarefasFuncao: equipe.tarefasFuncao}); equipe.desenhar(); };
+    bg.querySelector('[data-ok]').onclick = function(){
+      var titulo = inp.value.trim(); if (!titulo) { inp.focus(); return; }
+      var l = equipe.tarefasDe(f).slice(), novo = {titulo: titulo, dias: +document.getElementById('tfDias').value};
+      if (atual) l[j] = novo; else l.push(novo);
+      bg.remove(); gravar(l);
+    };
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') bg.querySelector('[data-ok]').click(); });
+    var tirar = document.getElementById('tfTirar');
+    if (tirar) tirar.onclick = function(){ var l = equipe.tarefasDe(f).slice(); l.splice(j, 1); bg.remove(); gravar(l); };
+  },
+  /* As tarefas que nascem da escala (demandas com daEscala = "<vaga>|<título>"): uma por entrega da função de
+   * cada vaga com pessoa. Trocou a pessoa: a tarefa vai junto se ainda não começou. Tirou: some (se não começou). */
+  pendentesTarefas: {},
+  sincronizarTarefas: function(c, vagas){
+    if (!nuvem.user || !c) return;
+    if (!plano.pronto) { equipe.pendentesTarefas[c.id] = {c: c, vagas: vagas}; return; }
+    var quer = {};
+    vagas.forEach(function(v){
+      if (!v.pessoa || !equipe.pessoa(v.pessoa)) return;
+      equipe.tarefasDe(v.funcao).forEach(function(x){ quer[v.id + '|' + x.titulo] = {titulo: x.titulo, pessoa: v.pessoa, prazo: somaDias(c.data, x.dias)}; });
+    });
+    plano.demandas.filter(function(d){ return d.culto === c.id && d.daEscala; }).forEach(function(d){
+      var q = quer[d.daEscala], livre = plano.estado(d) === 'a_fazer' && !plano.entrega(d);
+      if (!q) { if (livre) plano.apagarDemanda(d); return; }
+      delete quer[d.daEscala];
+      if (livre && (d.pessoa !== q.pessoa || d.prazo !== q.prazo)) plano.salvarDemanda(Object.assign({}, d, {pessoa: q.pessoa, prazo: q.prazo}), d);
+    });
+    Object.keys(quer).forEach(function(k){
+      var q = quer[k];
+      plano.salvarDemanda({id: uid(), titulo: q.titulo, tipo: tipoPeloTitulo(q.titulo), evento: '', culto: c.id, post: '', pessoa: q.pessoa, prazo: q.prazo, obs: '',
+        estado: 'a_fazer', criadoEm: new Date().toISOString(), daEscala: k}, null);
+    });
+  },
+  entregasTexto: function(c, funcao){
+    var l = equipe.tarefasDe(funcao); if (!l.length) return '';
+    return ' e entregar ' + l.map(function(x){ return '*' + x.titulo + '* até ' + quando(somaDias(c.data, x.dias)); }).join(' e ');
   },
   /* ---- escala do mês (28/11, decisão dela: "Montar escala do mês" preenche o mês inteiro) ---- */
   MESES: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
@@ -2116,7 +2248,7 @@ var equipe = {
     var p = equipe.pessoa(id); if (!p || !p.whatsapp) return;
     var l = equipe.daPessoaNoMes(equipe.cultosDoMes(equipe.mes))[id] || [];
     var texto = 'Olá, ' + (p.nome || '').split(' ')[0] + '! Sua escala de ' + equipe.MESES[+equipe.mes.slice(5, 7) - 1] + ' na equipe de mídia:\n' +
-      l.map(function(x){ return '• ' + quando(x.c.data, x.c.hora) + ': *' + x.v.funcao + '*' + (x.c.nome && x.c.nome !== 'Culto' ? ' (' + x.c.nome + ')' : ''); }).join('\n') +
+      l.map(function(x){ return '• ' + quando(x.c.data, x.c.hora) + ': *' + x.v.funcao + '*' + (x.c.nome && x.c.nome !== 'Culto' ? ' (' + x.c.nome + ')' : '') + equipe.entregasTexto(x.c, x.v.funcao).replace(' e entregar ', ', entregar '); }).join('\n') +
       '\nConfirme ou avise se não puder por aqui: ' + linkPessoal(p.id);
     equipe.avisados[equipe.mes + id] = true; equipe.desenhar();
     window.open('https://wa.me/' + whats(p.whatsapp) + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
@@ -2205,11 +2337,12 @@ var equipe = {
         atribuidoEm: velho && velho.funcao === v.funcao ? velho.atribuidoEm : agora});
     });
     Object.keys(mudancas).forEach(function(id){ if (equipe.pessoa(id)) equipe.mudar(id, mudancas[id]); });
+    equipe.sincronizarTarefas(c, vagas);
     equipe.desenhar();
   },
   avisar: function(c, v){
     var p = equipe.pessoa(v.pessoa); if (!p || !p.whatsapp) return;
-    var texto = 'Olá, ' + (p.nome || '').split(' ')[0] + '! Você está na escala de *' + v.funcao + '* no *' + (c.nome || 'culto') + '* (' + quando(c.data, c.hora) + ').\n' +
+    var texto = 'Olá, ' + (p.nome || '').split(' ')[0] + '! Você está na escala de *' + v.funcao + '* no *' + (c.nome || 'culto') + '* (' + quando(c.data, c.hora) + ')' + equipe.entregasTexto(c, v.funcao) + '.\n' +
       'Confirme ou avise se não puder por aqui: ' + linkPessoal(p.id);
     window.open('https://wa.me/' + whats(p.whatsapp) + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
   },
@@ -2218,6 +2351,8 @@ var equipe = {
     var a = b.dataset.eq, c = culto();
     if (a === 'fechar') { equipe.fechar(); return true; }
     if (a === 'abrirEquipe') { equipe.abrir('equipe'); return true; }
+    if (a === 'novaTarefaF') { equipe.janelaTarefaF(b.dataset.f, -1); return true; }
+    if (a === 'editarTarefaF') { equipe.janelaTarefaF(b.dataset.f, +b.dataset.j); return true; }
     if (a === 'abrirMes') { equipe.mes = b.dataset.mes || equipe.mes || equipe.mesInicial(); equipe.abrir('mes'); return true; }
     if (a === 'mesAntes' || a === 'mesDepois') { equipe.andarMes(a === 'mesAntes' ? -1 : 1); equipe.desenhar(); return true; }
     if (a === 'montarMes') { equipe.montarMes(); return true; }
@@ -2297,10 +2432,11 @@ var plano = {
     plano.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'demandas'), F.where('owner', '==', u)), function(snap){
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       plano.demandas = l; plano.atualizar(); plano.contar(); if (ui.redes) redes.redesenhar();
+      if (!plano.pronto) { plano.pronto = true; Object.keys(equipe.pendentesTarefas).forEach(function(k){ var x = equipe.pendentesTarefas[k]; delete equipe.pendentesTarefas[k]; equipe.sincronizarTarefas(x.c, x.vagas); }); }
     }, function(e){ console.warn('demandas', e); plano.erro = true; plano.atualizar(); }));
     redes.ouvir(F, fs, u);
   },
-  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; redes.posts = []; plano.fechar(); },
+  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; plano.pronto = false; redes.posts = []; plano.fechar(); },
   evento: function(id){ return plano.eventos.find(function(e){ return e.id === id; }) || (nuvem.user && id === 'fixos_' + nuvem.user.uid ? plano.fixos() : null); },
   /* "Arquivos da igreja" (26/11): o que não muda toda semana (abertura, arte da célula, avisos que
    * repetem). É um evento especial (fixo, sem datas) para reaproveitar a página e o "Usar no culto". */
@@ -2422,7 +2558,7 @@ var plano = {
       var est = plano.estado(d), p = equipe.pessoa(d.pessoa), atras = est !== 'pronto' && d.prazo && d.prazo < hoje;
       h += '<div class="tarefa' + (est === 'pronto' ? ' feita' : '') + (d.id === ui.tarefaId ? ' on' : '') + '" data-tarefa="' + d.id + '">' +
         '<span class="estado ' + est + '">' + ESTADO_DEMANDA[est] + '</span>' +
-        '<div style="min-width:0"><div class="t">' + esc(d.titulo) + '</div><div class="s">' + esc(p ? p.nome : 'Sem responsável') + (d.prazo ? ' · <span class="' + (atras ? 'bad' : '') + '">' + esc(quando(d.prazo)) + (atras ? ' · atrasada' : '') + '</span>' : '') + '</div></div>' +
+        '<div style="min-width:0"><div class="t">' + esc(d.titulo) + (d.daEscala ? '<span class="tag" title="Nasceu da escala: acompanha quem está escalado">da escala</span>' : '') + '</div><div class="s">' + esc(p ? p.nome : 'Sem responsável') + (d.prazo ? ' · <span class="' + (atras ? 'bad' : '') + '">' + esc(quando(d.prazo)) + (atras ? ' · atrasada' : '') + '</span>' : '') + '</div></div>' +
         (est === 'para_aprovar' ? '<div class="fchips"><button data-pl="aprovar" data-id="' + d.id + '">Aprovar</button><button data-pl="ajuste" data-id="' + d.id + '">Ajuste</button></div>' : '<span></span>') + '</div>';
     });
     h += '<form class="addTarefa" data-plform="tarefa" data-tipo="' + tipo + '" data-id="' + id + '">' +
@@ -2625,7 +2761,7 @@ var plano = {
     else if (a === 'quadro') plano.abrir('quadro');
     else if (a === 'novo') {
       var r = b.getBoundingClientRect();
-      menu(r.left, r.bottom + 6, [{t: 'Culto', f: function(){ novoCulto(); }}, {t: 'Evento (acampamento, conferência…)', f: function(){ plano.novoEvento(''); }}]);
+      menu(r.left, r.bottom + 6, modelos.opcoes(true));
     }
     else if (a === 'prazoAntes') { var td = plano.demanda(ui.tarefaId); if (td) { plano.salvarDemanda(Object.assign({}, td, {prazo: iso(new Date(new Date(b.dataset.data + 'T12:00').getTime() - 3 * 864e5))}), td); renderEditor(); } }
     else if (a === 'apagarDemanda' && dd) dialogo('Apagar a tarefa?', esc(dd.titulo), 'Apagar', function(){ plano.apagarDemanda(dd); if (ui.view === 'item') ui.view = 'roteiro'; render(); });
