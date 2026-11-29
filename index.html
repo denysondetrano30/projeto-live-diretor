@@ -289,6 +289,15 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
 .marcoChip{display:inline-flex;align-items:center;gap:6px;background:rgba(156,98,230,.16);border-left:3px solid #9c62e6;border-radius:6px;padding:4px 4px 4px 8px;font-size:13px}
 .marcoChip button{background:none;border:0;color:var(--muted);padding:0 4px}
 .fchips button.sim{background:rgba(76,175,80,.2);border-color:rgba(76,175,80,.5);color:#9be09f;font-weight:600}
+.posCulto{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.pcLinha{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+.pcLinha .tx{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.pcLinha .tx .s{color:var(--muted);font-size:12px;white-space:normal}
+.pcLinha.feita .tx>div:first-child{color:var(--muted);text-decoration:line-through}
+.pcLinha .btn{flex:none}
+.pcLinha a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.pcLinha .tx .s.urg{color:var(--red)}
+.iniBloco .pcLinha{margin-top:4px}
 .entregaBox{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .entregaBox a{color:var(--blueText);font-weight:600}
 .quadroTopo{display:flex;flex-direction:column;gap:10px;padding:14px 16px 4px;max-width:1300px;width:100%;margin:0 auto}
@@ -712,6 +721,65 @@ var vert = {
  * Só equipe de mídia (transmissão, tela, foto, vídeo, design). Vermelho só no que é urgente. */
 var DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 function emInicio(){ return !!nuvem.user && !ui.cultoId && !ui.eventoId && !ui.redes; }
+/* ---------------- pós-culto: anotações (29/11) ----------------
+ * Do diretor: perfis/<uid>.anotacoes = [{id, culto, texto, em, resolvido}].
+ * Da equipe: equipe/<código>.anotacoes.<cultoId> = {texto, em, culto, data} (pela página dela, até 7
+ * dias depois do culto; uma por culto, pode mudar). Resolvidas da equipe: perfis/<uid>.notasResolvidas
+ * = {"<código>|<cultoId>": quando}; se a pessoa mudar a anotação depois, ela volta a aparecer.
+ * Toda anotação não resolvida aparece em "Para lembrar" (Início e próximo culto). */
+var notas = {
+  minhas: [], resolvidas: {},
+  todas: function(){
+    var l = [];
+    notas.minhas.forEach(function(n){ l.push({chave: 'd|' + n.id, culto: n.culto, texto: n.texto, nome: 'você', em: n.em || '', resolvido: !!n.resolvido}); });
+    equipe.pessoas.forEach(function(p){
+      Object.keys(p.anotacoes || {}).forEach(function(cid){
+        var a = p.anotacoes[cid]; if (!a || !String(a.texto || '').trim()) return;
+        var k = p.id + '|' + cid, r = notas.resolvidas[k];
+        l.push({chave: k, culto: cid, texto: String(a.texto), nome: (p.nome || '').split(' ')[0] || 'Alguém', em: a.em || '', resolvido: !!r && r >= (a.em || '')});
+      });
+    });
+    return l.sort(function(a, b){ return (a.em || '').localeCompare(b.em || ''); });
+  },
+  doCulto: function(cid){ return notas.todas().filter(function(n){ return n.culto === cid; }); },
+  abertas: function(tirar){ return notas.todas().filter(function(n){ return !n.resolvido && n.culto !== tirar; }); },
+  linha: function(n, comCulto){
+    var c = comCulto && plano.cultoDe(n.culto);
+    return '<div class="pcLinha' + (n.resolvido ? ' feita' : '') + '"><span class="tx"><div>' + esc(n.texto) + '</div><div class="s">' + esc(n.nome) +
+      (c && c.data ? ' · ' + esc(c.data.slice(8, 10) + '/' + c.data.slice(5, 7)) : '') + '</div></span>' +
+      (n.resolvido ? '<span class="muted small">resolvido ✓</span>' : '<button class="btn small" data-pc="resolver" data-k="' + esc(n.chave) + '">Resolvido</button>') + '</div>';
+  },
+  htmlLembrar: function(c){
+    var l = notas.abertas(c && c.id);
+    if (!l.length) return '';
+    return '<div class="posCulto" id="lembrarBox"><div class="lblSec">Para lembrar <span class="muted">' + l.length + '</span></div>' + l.map(function(n){ return notas.linha(n, true); }).join('') + '</div>';
+  },
+  gravar: function(){ equipe.perfil({anotacoes: notas.minhas}); },
+  adicionar: function(cid, texto){
+    if (!texto) return;
+    notas.minhas.push({id: uid(), culto: cid, texto: texto, em: new Date().toISOString(), resolvido: false});
+    notas.gravar(); render();
+    var f = document.querySelector('[data-pcform] input'); if (f) f.focus();
+  },
+  resolver: function(k){
+    if (k.slice(0, 2) === 'd|') { var n = notas.minhas.find(function(x){ return x.id === k.slice(2); }); if (n) { n.resolvido = true; notas.gravar(); } }
+    else { notas.resolvidas[k] = new Date().toISOString(); var o = {}; o[k] = notas.resolvidas[k]; equipe.perfil({notasResolvidas: o}); }
+    render(); toast('Marcado como resolvido.');
+  },
+  copiar: function(texto, aviso){
+    (navigator.clipboard ? navigator.clipboard.writeText(texto) : Promise.reject()).then(function(){ toast(aviso); }, function(){ prompt('Copie:', texto); });
+  },
+  acao: function(b){
+    var a = b.dataset.pc;
+    if (a === 'resolver') return notas.resolver(b.dataset.k);
+    if (a === 'copiar') return notas.copiar(b.dataset.u, 'Link copiado.');
+    if (a === 'copiarTodos') {
+      var c = plano.cultoDe(b.dataset.c); if (!c) return;
+      var l = plano.linksCulto(c);
+      return notas.copiar((c.nome || 'Culto') + ' · ' + quando(c.data, c.hora) + '\n' + l.map(function(x){ return x.titulo + ': ' + x.url; }).join('\n'), l.length === 1 ? 'Link copiado.' : l.length + ' links copiados.');
+    }
+  }
+};
 var inicio = {
   dias: function(data){
     var n = Math.round((new Date(data + 'T12:00') - new Date(hojeISO() + 'T12:00')) / 864e5);
@@ -818,6 +886,11 @@ var inicio = {
     t.push(!u ? 'Não publicado' : mudou(c) ? 'v' + u.n + ' + alterações' : 'Publicado v' + u.n);
     return t;
   },
+  paraLembrar: function(){
+    var l = notas.abertas(null); if (!l.length) return '';
+    return '<div class="iniBloco"><div class="lblSec">Para lembrar <span class="muted">' + l.length + '</span></div>' + l.slice(0, 6).map(function(n){ return notas.linha(n, true); }).join('') +
+      (l.length > 6 ? '<div class="muted small">e mais ' + (l.length - 6) + ' nos cultos anteriores</div>' : '') + '</div>';
+  },
   posCulto: function(){
     var c = inicio.anterior(); if (!c) return '';
     var l = plano.tarefasDe('culto', c.id);
@@ -897,7 +970,7 @@ function renderInicio(){
       '<div class="iniTx"><div>' + esc(p.texto) + '</div>' + (p.sub ? '<div class="muted small">' + esc(p.sub) + '</div>' : '') + '</div>' +
       '<button class="btn small' + (p.principal ? ' primary' : '') + '" data-ini="' + p.acao + '" data-d="' + esc(p.dados) + '">' + esc(p.botao) + '</button></div>';
   });
-  h += '</div><div class="iniGrade">' + inicio.posCulto() + inicio.nasRedes() + inicio.vemAi(c) + '</div></div>';
+  h += '</div><div class="iniGrade">' + inicio.paraLembrar() + inicio.posCulto() + inicio.nasRedes() + inicio.vemAi(c) + '</div></div>';
   el.innerHTML = h;
 }
 /* Quantas coisas faltam (para a linha "Início" da agenda). */
@@ -1184,6 +1257,8 @@ function renderRoteiro(){
     (nuvem.user && ultima(c) ? '<button class="btn headPub" data-aovivo style="min-height:44px"><span class="dot" style="background:var(--red);margin-right:6px"></span>Ao vivo</button>' : '') +
     (ultima(c) ? '<button class="btn headPub" data-copiar style="min-height:44px" title="Copia a última versão publicada para colar na Projeção">Copiar para a Projeção</button>' : '') +
     '<button class="btn primary headPub" data-publicar ' + (mudou(c) ? '' : 'disabled') + ' style="min-height:44px;padding:0 20px">Publicar v' + proxima + '</button></div>' +
+    (nuvem.user && equipe.passou(c) ? plano.htmlPosCulto(c) : '') +
+    (nuvem.user && !equipe.passou(c) && inicio.proximo() && inicio.proximo().id === c.id ? notas.htmlLembrar(c) : '') +
     '<div class="hint">ROTEIRO · arraste pelo <span aria-hidden="true">⋮⋮</span> para mudar a ordem · botão direito (ou toque longo) para mais opções</div>' +
     '<ol class="itens" id="itens">';
   c.itens.forEach(function(i, idx){
@@ -2022,7 +2097,9 @@ var equipe = {
       if (Array.isArray(x.modeloEscala)) equipe.modelo = x.modeloEscala;
       if (x.tarefasFuncao && typeof x.tarefasFuncao === 'object') equipe.tarefasFuncao = x.tarefasFuncao;
       if (Array.isArray(x.modelos)) modelos.lista = x.modelos;
-      equipe.desenhar();
+      if (Array.isArray(x.anotacoes)) notas.minhas = x.anotacoes;
+      if (x.notasResolvidas && typeof x.notasResolvidas === 'object') notas.resolvidas = x.notasResolvidas;
+      equipe.desenhar(); if (typeof plano !== 'undefined') plano.atualizar();
     }, function(){});
   },
   parar: function(){ equipe.parar_.forEach(function(f){ try { f(); } catch (e) {} }); equipe.parar_ = []; equipe.pessoas = []; equipe.escalas = {}; equipe.trocas = []; equipe.fechar(); },
@@ -2553,10 +2630,43 @@ var plano = {
     var dig = !forcar && foco && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName) ? foco : null;
     renderCultos();
     if (ui.eventoId) { if (!plano.evento(ui.eventoId) && plano.eventos.length) { ui.eventoId = null; render(); return; } if (!(dig && dig.closest('#roteiro'))) renderEvento(); }
-    else { var box = document.getElementById('tarefasBox'), c = culto(); if (box && c && !(dig && box.contains(dig))) box.outerHTML = plano.htmlTarefas('culto', c.id); }
+    else { var box = document.getElementById('tarefasBox'), c = culto(); if (box && c && !(dig && box.contains(dig))) box.outerHTML = plano.htmlTarefas('culto', c.id);
+      var pcb = document.getElementById('posCultoBox'); if (pcb && c && !(dig && pcb.contains(dig))) pcb.outerHTML = plano.htmlPosCulto(c);
+      var lbb = document.getElementById('lembrarBox'); if (lbb && c) lbb.outerHTML = notas.htmlLembrar(c); }
     if (ui.tarefaId && !(dig && dig.closest('#editor'))) renderEditor();
     if (plano.aberto && !(dig && dig.closest('#plano'))) plano.desenhar();
     if (fid && document.getElementById(fid) && document.activeElement !== document.getElementById(fid)) document.getElementById(fid).focus();
+  },
+
+  /* ---- pós-culto (29/11): entregas do culto num lugar só + anotações ---- */
+  linkEntrega: function(d){
+    var est = plano.estado(d), en = plano.entrega(d);
+    return en && en.url && (est === 'para_aprovar' || est === 'pronto') ? en.url : '';
+  },
+  linksCulto: function(c){
+    return plano.tarefasDe('culto', c.id).map(function(d){ return {titulo: d.titulo, url: plano.linkEntrega(d)}; }).filter(function(x){ return x.url; });
+  },
+  htmlPosCulto: function(c){
+    var l = plano.tarefasDe('culto', c.id), hoje = hojeISO(), nLinks = 0;
+    l.sort(function(a, b){ return (a.prazo || '9').localeCompare(b.prazo || '9'); });
+    var h = '<div class="posCulto" id="posCultoBox"><div class="lblSec">Pós-culto · entregas</div>';
+    if (!l.length) h += '<div class="muted small">Nenhuma tarefa deste culto (fotos, cortes). Quando tiver, os links entregues aparecem aqui.</div>';
+    l.forEach(function(d){
+      var est = plano.estado(d), p = equipe.pessoa(d.pessoa), url = plano.linkEntrega(d), atras = !url && est !== 'pronto' && d.prazo && d.prazo < hoje;
+      if (url) nLinks++;
+      var sub = url ? (est === 'para_aprovar' ? 'esperando sua aprovação' : '') : est === 'pronto' ? 'pronto ✓' :
+        atras ? 'atrasada · prazo ' + quando(d.prazo) : (ESTADO_DEMANDA[est] || '').toLowerCase() + (d.prazo ? ' · até ' + quando(d.prazo) : '');
+      h += '<div class="pcLinha"><span class="tx"><div>' + esc(d.titulo) + ' <span class="muted">· ' + esc(p ? (p.nome || '').split(' ')[0] : 'sem responsável') + '</span></div>' +
+        (sub ? '<div class="s' + (atras ? ' urg' : '') + '">' + esc(sub) + '</div>' : '') + '</span>' +
+        (url ? '<a class="btn small" href="' + esc(url) + '" target="_blank" rel="noopener">Abrir</a><button class="btn small" data-pc="copiar" data-u="' + esc(url) + '">Copiar</button>' : '') + '</div>';
+    });
+    if (nLinks) h += '<div><button class="btn primary small" data-pc="copiarTodos" data-c="' + esc(c.id) + '">Copiar todos os links</button></div>';
+    var ns = notas.doCulto(c.id);
+    h += '<div class="lblSec" style="margin-top:8px">Anotações' + (ns.length ? ' <span class="muted">' + ns.filter(function(n){ return !n.resolvido; }).length + ' para lembrar</span>' : '') + '</div>';
+    if (!ns.length) h += '<div class="muted small">O que precisa melhorar no próximo culto. A equipe também anota pela página dela, até 7 dias depois.</div>';
+    ns.forEach(function(n){ h += notas.linha(n, false); });
+    h += '<form class="addTarefa" data-pcform data-c="' + esc(c.id) + '"><input name="nTexto" placeholder="Escrever uma anotação…" autocomplete="off" required><button class="btn">Anotar</button></form></div>';
+    return h;
   },
 
   /* ---- lista de tarefas (no evento e no culto) ---- */
@@ -3036,6 +3146,7 @@ document.addEventListener('click', function(e){
   var t = e.target;
   if (t.closest('#novoCulto')) return novoCulto();
   var rb2 = t.closest('[data-rp]'); if (rb2) return redes.acao(rb2);
+  var pcb = t.closest('[data-pc]'); if (pcb) return notas.acao(pcb);
   if (t.closest('[data-culto],[data-evento]') || (t.closest('[data-ini]') && t.closest('[data-ini]').dataset.ini !== 'pedirVertical')) ui.redes = false;
   var ib = t.closest('[data-ini]'); if (ib) return inicio.acao(ib);
   var nb = t.closest('[data-nav]');
@@ -3128,6 +3239,7 @@ document.addEventListener('change', function(e){
 
 document.addEventListener('submit', function(e){
   var p = e.target.closest && e.target.closest('[data-plform]'); if (p) { e.preventDefault(); plano.enviarForm(p); return; }
+  var pf = e.target.closest && e.target.closest('[data-pcform]'); if (pf) { e.preventDefault(); notas.adicionar(pf.dataset.c, pf.nTexto.value.trim()); return; }
   var f = e.target.closest && e.target.closest('[data-eqform]'); if (!f) return;
   e.preventDefault(); equipe.enviarForm(f);
 });
@@ -3219,7 +3331,7 @@ function paginaPessoal(cfg, cod){
   var el = document.createElement('section'); el.className = 'live'; el.id = 'pessoal'; el.style.display = 'flex';
   document.body.appendChild(el);
   el.innerHTML = '<div class="bar"><span class="t">PROJETO LIVE · Escala</span><span style="flex:1"></span><button class="btn link small" data-psair style="display:none">Sair</button></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
-  var ref = null, F = null, fs = null, fb = null, user = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {}, parar = null;
+  var ref = null, F = null, fs = null, fb = null, user = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {}, parar = null, rascunho = {};
   var situacao = 'carregando'; /* carregando | entrar | outraConta | semEquipe | escolher | ok | sumiu */
   var opcoesEquipe = [];
   abrirFirebaseEquipe(cfg).then(function(x){
@@ -3344,6 +3456,24 @@ function paginaPessoal(cfg, cod){
       h += '</div>';
     });
     h += '</div>';
+    /* pós-culto (29/11): cultos em que a pessoa serviu nos últimos 7 dias */
+    var agoraMin = new Date().getHours() * 60 + new Date().getMinutes(), seteAtras = iso(new Date(Date.now() - 7 * 864e5)), vistos = {};
+    var passados = Object.keys(dados.escalas || {}).map(function(k){ return dados.escalas[k]; }).filter(function(e){
+      if (!e || !e.cultoId || vistos[e.cultoId] || e.data < seteAtras || e.data > hoje) return false;
+      if (e.data === hoje && !(/^\d\d:\d\d$/.test(e.hora || '') && agoraMin > parseInt(e.hora.slice(0, 2), 10) * 60 + parseInt(e.hora.slice(3, 5), 10) + 90)) return false;
+      var r = (dados.respostas || {})[Object.keys(dados.escalas).find(function(k){ return dados.escalas[k] === e; })];
+      if (r && (r.estado === 'recusado' || r.estado === 'troca')) return false;
+      vistos[e.cultoId] = true; return true;
+    }).sort(function(a, b){ return (b.data + b.hora).localeCompare(a.data + a.hora); });
+    passados.forEach(function(e){
+      var a = (dados.anotacoes || {})[e.cultoId], tx = rascunho[e.cultoId] != null ? rascunho[e.cultoId] : a && a.texto || '';
+      h += '<div class="card full"><div class="lbl">' + esc(quando(e.data, e.hora)) + ' · ' + esc(e.culto || 'Culto') + ' · já passou</div>' +
+        '<div style="margin:6px 0 8px">Como foi o culto? Algo para melhorar?</div>' +
+        '<form data-panot="' + esc(e.cultoId) + '" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">' +
+        '<textarea id="pAnot_' + esc(e.cultoId) + '" data-panotx="' + esc(e.cultoId) + '" rows="3" placeholder="Ex.: o microfone 2 chiou no louvor" style="width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:10px;color:var(--text);font:inherit;resize:vertical">' + esc(tx) + '</textarea>' +
+        '<button class="btn primary">' + (a && a.texto ? 'Salvar' : 'Enviar') + '</button>' +
+        '<div class="muted small">' + (a && a.texto ? 'O diretor já recebeu. Dá para mudar até 7 dias depois do culto.' : 'Só o diretor vê. Aparece até 7 dias depois do culto.') + '</div></form></div>';
+    });
     /* demandas (artes, vídeos, fotos…) */
     var dem = Object.keys(dados.demandas || {}).map(function(k){ return Object.assign({id: k}, dados.demandas[k]); })
       .filter(function(d){ return d.estado !== 'pronto' || (d.prazo || '9') >= hoje; })
@@ -3404,9 +3534,15 @@ function paginaPessoal(cfg, cod){
     var dm = e.target.closest('[data-pdem]');
     if (dm) { var c2 = {}; c2['entregas.' + dm.dataset.k] = {estado: 'fazendo', url: '', nota: '', em: new Date().toISOString()}; salvar(c2); }
   });
+  el.addEventListener('input', function(e){ var x = e.target.dataset && e.target.dataset.panotx; if (x) rascunho[x] = e.target.value; });
   el.addEventListener('submit', function(e){
     e.preventDefault();
     var f = e.target;
+    if (f.dataset.panot) {
+      var cid = f.dataset.panot, txa = document.getElementById('pAnot_' + cid), es = Object.keys(dados.escalas || {}).map(function(k){ return dados.escalas[k]; }).find(function(x){ return x.cultoId === cid; }) || {};
+      var c5 = {}; c5['anotacoes.' + cid] = {texto: txa.value.trim().slice(0, 2000), em: new Date().toISOString(), culto: es.culto || '', data: es.data || ''};
+      delete rascunho[cid]; salvar(c5); toast(txa.value.trim() ? 'Anotação enviada ao diretor.' : 'Anotação apagada.'); return;
+    }
     if (f.dataset.pentrega) {
       var k = f.dataset.pentrega, url = document.getElementById('pUrl_' + k).value.trim(); if (!url) return;
       var c3 = {}; c3['entregas.' + k] = {estado: 'para_aprovar', url: url, nota: document.getElementById('pNota_' + k).value.trim(), em: new Date().toISOString()};

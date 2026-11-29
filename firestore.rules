@@ -49,6 +49,7 @@ service cloud.firestore {
     function semConta(d) { return !('uid' in d) || d.uid == null; }
     function eDaConta(d) { return request.auth != null && ('uid' in d) && d.uid == request.auth.uid; }
 
+    // Pós-culto (29/11): a pessoa também grava a anotação dela do culto (campo anotacoes).
     // Equipe de mídia: cada pessoa é um documento com um código longo e aleatório (o link pessoal).
     // Quem tem o link (sem login) lê o próprio documento e só pode mudar as respostas, os dias em que
     // não pode e quando viu. A lista inteira e o resto só a conta da igreja.
@@ -63,7 +64,7 @@ service cloud.firestore {
           && request.resource.data.owner == request.auth.uid)
         // a pessoa responde (pelo link enquanto não entrou; depois, só com a conta dela)
         || ((semConta(resource.data) || eDaConta(resource.data))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm', 'trocas', 'assumidas']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm', 'trocas', 'assumidas', 'anotacoes']))
         // primeira entrada com Google: liga a conta (só se ainda não tem dona)
         || (request.auth != null && semConta(resource.data)
           && request.resource.data.uid == request.auth.uid
