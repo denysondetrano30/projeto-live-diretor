@@ -398,6 +398,10 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
       <div class="field"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password" required></div>
       <div class="msg bad" id="lErro"></div>
       <button class="btn primary" type="submit" style="min-height:44px">Entrar</button>
+      <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px;display:flex;flex-direction:column;gap:8px">
+        <div class="muted small">Sou da equipe de mídia</div>
+        <a class="btn" href="?equipe=1" style="min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--text)"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>Entrar com Google</a>
+      </div>
     </form>
   </div>
   <div class="cols">
@@ -538,6 +542,8 @@ function iniciarNuvem(cfg){
     });
     document.getElementById('sair').addEventListener('click', function(){ A.signOut(nuvem.auth); });
     A.onAuthStateChanged(nuvem.auth, function(user){
+      /* conta Google é de voluntário (29/11): as contas das igrejas são e-mail e senha */
+      if (user && contaGoogle(user) && !(user.providerData || []).some(function(p){ return p.providerId === 'password'; })) { location.replace(location.pathname + '?equipe=1'); return; }
       nuvem.user = user;
       if (!user) { relatos.fechar(); aoVivo.fechar(); banco.parar(); equipe.parar(); plano.parar(); db = {cultos: []}; ui.cultoId = null; ui.itemId = null; ui.eventoId = null; ui.tarefaId = null; ui.view = 'cultos'; telaLogin(true); document.getElementById('modeNote').textContent = ''; render(); return; }
       telaLogin(false); aviso('Carregando…');
@@ -2058,7 +2064,10 @@ var equipe = {
           var on = (p.funcoes || []).indexOf(f) >= 0;
           return '<button class="' + (on ? 'on' : '') + '" data-eq="funcaoPessoa" data-id="' + p.id + '" data-f="' + esc(f) + '">' + esc(f) + '</button>';
         }).join('') + '</div>' + (nao.length ? '<div class="muted small" style="margin-top:4px">Não pode: ' + nao.map(function(d){ return quando(d); }).join(', ') + '</div>' : '') + '</div>' +
-        '<div class="fchips"><button data-eq="copiarLink" data-id="' + p.id + '">Copiar link</button><button data-eq="remover" data-id="' + p.id + '" title="Tirar da equipe">Remover</button></div></div>';
+        '<div class="fchips">' + (p.uid
+          ? '<span class="estado confirmado" title="' + esc(p.contaGoogle || '') + '">entrou ✓</span><button data-eq="refazer" data-id="' + p.id + '" title="Para quando a pessoa trocar de conta Google: o link volta a ser convite">Refazer convite</button>'
+          : '<button data-eq="copiarLink" data-id="' + p.id + '" title="' + (p.vistoEm ? 'Já abriu o link, mas ainda não entrou com Google' : 'Ainda não abriu o link') + '">Copiar convite</button>') +
+        '<button data-eq="remover" data-id="' + p.id + '" title="Tirar da equipe">Remover</button></div></div>';
     });
     return h + '</div></div>';
   },
@@ -2360,7 +2369,8 @@ var equipe = {
     if (a === 'abrirCulto') { inicio.acao({dataset: {ini: 'escala', d: b.dataset.c}}); return true; }
     if (a === 'tirarFuncao') { var f = equipe.funcoes[+b.dataset.k]; dialogo('Tirar a função "' + f + '"?', 'As pessoas continuam na equipe; só a função sai da lista.', 'Tirar', function(){ equipe.funcoes.splice(+b.dataset.k, 1); equipe.perfil({funcoes: equipe.funcoes}); equipe.desenhar(); }); return true; }
     if (a === 'funcaoPessoa') { var p = equipe.pessoa(b.dataset.id); if (!p) return true; var l = (p.funcoes || []).slice(), i = l.indexOf(b.dataset.f); if (i >= 0) l.splice(i, 1); else l.push(b.dataset.f); p.funcoes = l; equipe.mudar(p.id, {funcoes: l}); equipe.desenhar(); return true; }
-    if (a === 'copiarLink') { var link = linkPessoal(b.dataset.id); (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function(){ toast('Link pessoal copiado.'); }, function(){ prompt('Copie o link:', link); }); return true; }
+    if (a === 'copiarLink') { var link = linkPessoal(b.dataset.id); (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function(){ toast('Convite copiado. Na primeira vez a pessoa entra com o Google.'); }, function(){ prompt('Copie o link:', link); }); return true; }
+    if (a === 'refazer') { var prf = equipe.pessoa(b.dataset.id); dialogo('Refazer o convite de ' + (prf && prf.nome || 'esta pessoa') + '?', 'A conta Google atual deixa de entrar. Copie o link de novo e mande para a pessoa entrar com a conta certa.', 'Refazer', function(){ equipe.mudar(b.dataset.id, {uid: nuvem.m.deleteField(), contaGoogle: nuvem.m.deleteField(), entrouEm: nuvem.m.deleteField()}); }); return true; }
     if (a === 'remover') { var pr = equipe.pessoa(b.dataset.id); dialogo('Remover ' + (pr && pr.nome || 'esta pessoa') + '?', 'Ela sai da equipe e o link pessoal deixa de funcionar.', 'Remover', function(){ nuvem.m.deleteDoc(nuvem.m.doc(nuvem.fs, 'equipe', b.dataset.id)).catch(function(e){ console.warn(e); }); }); return true; }
     if (!c) return true;
     var vagas = equipe.vagas(c).map(function(v){ return Object.assign({}, v); }), k = +b.dataset.k;
@@ -3173,22 +3183,83 @@ function fimArrasto(){
 document.addEventListener('pointerup', fimArrasto);
 document.addEventListener('pointercancel', fimArrasto);
 
-/* ---------------- página pessoal do voluntário (?e=<código>, sem senha) ---------------- */
+/* ---------------- login da equipe com Google (29/11, decisão dela) ----------------
+ * O link pessoal (?e=<código>) vira o convite: na primeira vez a pessoa toca em "Entrar com Google" e o
+ * documento dela em equipe/ ganha o uid da conta. Depois ela entra pelo site ("Sou da equipe") de qualquer
+ * aparelho, e o link sozinho não abre mais nada (regras). Quem ainda não entrou continua usando o link. */
+var GOOGLE_SVG = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>';
+function botaoGoogle(attr, texto){ return '<button class="btn primary" ' + attr + ' style="min-height:44px">' + GOOGLE_SVG + (texto || 'Entrar com Google') + '</button>'; }
+function contaGoogle(u){ return !!u && (u.providerData || []).some(function(p){ return p.providerId === 'google.com'; }); }
+function abrirFirebaseEquipe(cfg){
+  return Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-auth.js'), import(FB_SDK + 'firebase-firestore.js')]).then(function(mods){
+    var app = mods[0].initializeApp(cfg);
+    return {A: mods[1], auth: mods[1].getAuth(app), F: mods[2], fs: mods[2].getFirestore(app)};
+  });
+}
+function entrarGoogle(fb){
+  var prov = new fb.A.GoogleAuthProvider(); prov.setCustomParameters({prompt: 'select_account'});
+  return fb.A.signInWithPopup(fb.auth, prov).catch(function(err){
+    var c = String(err && err.code || '');
+    if (/popup-blocked|operation-not-supported/.test(c)) return fb.A.signInWithRedirect(fb.auth, prov);
+    if (/popup-closed|cancelled-popup/.test(c)) return null;
+    toast(/network/.test(c) ? 'Sem internet agora.' : /operation-not-allowed/.test(c) ? 'O login com Google ainda não foi ligado no Firebase da igreja.' : 'Não deu para entrar (' + c + ').');
+    return null;
+  });
+}
+/* documentos da equipe ligados a esta conta Google */
+function minhasEquipes(fb, u){
+  return fb.F.getDocs(fb.F.query(fb.F.collection(fb.fs, 'equipe'), fb.F.where('uid', '==', u.uid))).then(function(snap){
+    var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); }); return l;
+  });
+}
+
+/* ---------------- página pessoal do voluntário (?e=<código>, ou ?equipe=1 entrando com Google) ---------------- */
 function paginaPessoal(cfg, cod){
   document.getElementById('app').style.display = 'none';
   var el = document.createElement('section'); el.className = 'live'; el.id = 'pessoal'; el.style.display = 'flex';
   document.body.appendChild(el);
-  el.innerHTML = '<div class="bar"><span class="t">PROJETO LIVE · Escala</span></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
-  var ref = null, F = null, fs = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {};
-  /* este celular passa a saber quem é a pessoa: é assim que ela pode assumir uma troca (?t=) sem senha */
-  try { localStorage.setItem('somunEquipe', cod); } catch (e) {}
-  Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js')]).then(function(mods){
-    F = mods[1];
-    fs = F.getFirestore(mods[0].initializeApp(cfg));
-    ref = F.doc(fs, 'equipe', cod);
-    F.onSnapshot(ref, function(d){ dados = d.exists() ? d.data() : null; ouvirTrocas(); desenhar(); },
-      function(e){ console.warn(e); dados = null; desenhar(); });
+  el.innerHTML = '<div class="bar"><span class="t">PROJETO LIVE · Escala</span><span style="flex:1"></span><button class="btn link small" data-psair style="display:none">Sair</button></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
+  var ref = null, F = null, fs = null, fb = null, user = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {}, parar = null;
+  var situacao = 'carregando'; /* carregando | entrar | outraConta | semEquipe | escolher | ok | sumiu */
+  var opcoesEquipe = [];
+  abrirFirebaseEquipe(cfg).then(function(x){
+    fb = x; F = x.F; fs = x.fs;
+    x.A.onAuthStateChanged(x.auth, function(u){
+      user = contaGoogle(u) ? u : null;
+      el.querySelector('[data-psair]').style.display = user ? '' : 'none';
+      if (cod) return ouvir();
+      /* entrou pelo site: acha a equipe ligada a esta conta */
+      if (!user) { situacao = 'entrar'; return desenhar(); }
+      minhasEquipes(fb, user).then(function(l){
+        if (!l.length) { situacao = 'semEquipe'; return desenhar(); }
+        if (l.length > 1) { opcoesEquipe = l; situacao = 'escolher'; return desenhar(); }
+        cod = l[0].id; ouvir();
+      }, function(e){ console.warn(e); situacao = 'semEquipe'; desenhar(); });
+    });
   });
+  function ouvir(){
+    if (parar) { try { parar(); } catch (e) {} parar = null; }
+    /* este celular passa a saber quem é a pessoa (para a troca ?t= de quem ainda não entrou com Google) */
+    try { localStorage.setItem('somunEquipe', cod); } catch (e) {}
+    ref = F.doc(fs, 'equipe', cod);
+    parar = F.onSnapshot(ref, function(d){
+      dados = d.exists() ? d.data() : null; situacao = dados ? 'ok' : 'sumiu';
+      ouvirTrocas(); desenhar();
+    }, function(e){
+      console.warn(e); dados = null;
+      situacao = /permission/.test(String(e && e.code || e)) ? (user ? 'outraConta' : 'entrar') : 'sumiu';
+      desenhar();
+    });
+  }
+  function ligarConta(){
+    var ligar = function(u){
+      if (!u || !contaGoogle(u) || !ref) return;
+      F.updateDoc(ref, {uid: u.uid, contaGoogle: u.email || '', entrouEm: new Date().toISOString(), vistoEm: new Date().toISOString()})
+        .then(function(){ toast('Pronto! Agora é só abrir o site e tocar em "Sou da equipe".'); }, function(e){ console.warn(e); toast('Não deu para ligar a conta (' + (e && e.code || 'erro') + ').'); });
+    };
+    if (user) return ligar(user);
+    entrarGoogle(fb).then(function(r){ if (r && r.user) ligar(r.user); });
+  }
   /* pedidos de troca desta pessoa (dados.trocas: chave da escala -> código do pedido) */
   function ouvirTrocas(){
     Object.values((dados && dados.trocas) || {}).forEach(function(id){
@@ -3225,6 +3296,13 @@ function paginaPessoal(cfg, cod){
   function salvar(campos){ campos.vistoEm = new Date().toISOString(); F.updateDoc(ref, campos).catch(function(e){ console.warn(e); toast('Não deu para enviar. Confira a internet e tente de novo.'); }); }
   function desenhar(){
     var w = el.querySelector('.wrap');
+    if (situacao === 'carregando') return;
+    if (situacao === 'entrar') { w.innerHTML = '<div class="card full" style="gap:10px;display:flex;flex-direction:column;align-items:flex-start"><div style="font-size:20px;font-weight:700">Equipe de mídia</div>' +
+      '<div class="muted">' + (cod ? 'Este convite já foi usado. ' : '') + 'Entre com a conta Google que você usou no convite.</div>' + botaoGoogle('data-pgoogle') + '</div>'; return; }
+    if (situacao === 'outraConta') { w.innerHTML = '<div class="card full">Este convite está ligado a outra conta Google (você entrou com ' + esc(user && user.email || '') + '). Saia e entre com a conta certa, ou peça ao diretor para refazer o convite.</div>'; return; }
+    if (situacao === 'semEquipe') { w.innerHTML = '<div class="card full">A conta ' + esc(user && user.email || '') + ' ainda não está ligada a nenhuma equipe. Abra o convite que o diretor mandou no WhatsApp e toque em "Entrar com Google".</div>'; return; }
+    if (situacao === 'escolher') { w.innerHTML = '<div class="card full" style="display:flex;flex-direction:column;gap:8px"><div class="lbl">Qual equipe?</div>' +
+      opcoesEquipe.map(function(x){ return '<button class="btn" data-pescolher="' + esc(x.id) + '" style="justify-content:flex-start">' + esc(x.nome || 'Equipe') + ' · ' + Object.keys(x.escalas || {}).length + ' escalas</button>'; }).join('') + '</div>'; return; }
     if (!dados) { w.innerHTML = '<div class="card full">Este link não vale mais. Peça um novo ao diretor da sua igreja.</div>'; return; }
     var hoje = hojeISO(), nomes = {pendente: 'Esperando sua resposta', confirmado: 'Você confirmou', recusado: 'Você avisou que não pode', troca: 'Você pediu troca'};
     var lista = Object.keys(dados.escalas || {}).map(function(k){ return Object.assign({chave: k}, dados.escalas[k]); });
@@ -3235,7 +3313,10 @@ function paginaPessoal(cfg, cod){
     });
     lista = lista.filter(function(e){ return e.data >= hoje; }).sort(function(a, b){ return (a.data + a.hora).localeCompare(b.data + b.hora); });
     var h = '<div class="card full"><div class="big" style="font-size:22px;font-weight:700">Olá, ' + esc((dados.nome || '').split(' ')[0]) + '!</div>' +
-      '<div class="muted small">Aqui ficam as suas escalas e demandas na equipe de mídia.</div></div>';
+      '<div class="muted small">Aqui ficam as suas escalas e demandas na equipe de mídia.</div>' +
+      (dados.uid ? '' : '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding-top:10px">' +
+        '<div class="small">Entre uma vez com o Google e depois é só abrir o site do somun, de qualquer celular, sem precisar deste link.</div>' +
+        botaoGoogle('data-pligar', user ? 'Ligar à conta ' + esc(user.email || 'Google') : 'Entrar com Google') + '</div>') + '</div>';
     h += '<div class="card full"><div class="lbl">Próximas escalas</div>';
     if (!lista.length) h += '<div class="muted">Nenhuma escala marcada por enquanto.</div>';
     lista.forEach(function(e){
@@ -3295,6 +3376,10 @@ function paginaPessoal(cfg, cod){
     if (motivoDe) { var m = document.getElementById('pMotivo'); if (m) m.focus(); }
   }
   el.addEventListener('click', function(e){
+    if (e.target.closest('[data-pgoogle]')) { entrarGoogle(fb); return; }
+    if (e.target.closest('[data-pligar]')) { ligarConta(); return; }
+    if (e.target.closest('[data-psair]')) { fb.A.signOut(fb.auth).then(function(){ if (!new URLSearchParams(location.search).get('e')) location.reload(); }); return; }
+    var pe = e.target.closest('[data-pescolher]'); if (pe) { cod = pe.dataset.pescolher; ouvir(); return; }
     var b = e.target.closest('[data-presp]');
     if (b) {
       if (b.dataset.presp === 'recusado') { escolhaDe = b.dataset.k; motivoDe = null; desenhar(); return; }
@@ -3345,14 +3430,25 @@ function paginaTroca(cfg, id){
   var el = document.createElement('section'); el.className = 'live'; el.id = 'pessoal'; el.style.display = 'flex';
   document.body.appendChild(el);
   el.innerHTML = '<div class="bar"><span class="t">Pedido de troca</span></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
-  var meu = ''; try { meu = localStorage.getItem('somunEquipe') || ''; } catch (e) {}
-  var F = null, fs = null, troca, eu, enviando = false, erro = '';
-  Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore.js')]).then(function(mods){
-    F = mods[1];
-    fs = F.getFirestore(mods[0].initializeApp(cfg));
+  var meu = '', local = ''; try { local = localStorage.getItem('somunEquipe') || ''; } catch (e) {}
+  var F = null, fs = null, fb = null, user = null, troca, eu, enviando = false, erro = '', pararEu = null;
+  abrirFirebaseEquipe(cfg).then(function(x){
+    fb = x; F = x.F; fs = x.fs;
     F.onSnapshot(F.doc(fs, 'trocas', id), function(d){ troca = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); troca = null; desenhar(); });
-    if (meu) F.onSnapshot(F.doc(fs, 'equipe', meu), function(d){ eu = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); eu = null; desenhar(); });
-    else { eu = null; desenhar(); }
+    x.A.onAuthStateChanged(x.auth, function(u){
+      user = contaGoogle(u) ? u : null;
+      /* quem entrou com Google: a equipe da conta (da mesma igreja do pedido); senão, o link aberto neste celular */
+      var achar = user ? minhasEquipes(fb, user).then(function(l){
+        var mesma = l.filter(function(p){ return !troca || p.owner === troca.owner; });
+        return (mesma[0] || l[0] || {}).id || '';
+      }, function(){ return ''; }) : Promise.resolve(local);
+      achar.then(function(c){
+        meu = c;
+        if (pararEu) { try { pararEu(); } catch (e) {} pararEu = null; }
+        if (meu) pararEu = F.onSnapshot(F.doc(fs, 'equipe', meu), function(d){ eu = d.exists() ? d.data() : null; desenhar(); }, function(e){ console.warn(e); eu = null; desenhar(); });
+        else { eu = null; desenhar(); }
+      });
+    });
   });
   function cartao(t){
     return '<div class="card full"><div class="muted small">' + esc((t.deNome || 'Um colega').split(' ')[0]) + ' pediu troca</div>' +
@@ -3362,13 +3458,14 @@ function paginaTroca(cfg, id){
   function desenhar(){
     var w = el.querySelector('.wrap'); if (troca === undefined || eu === undefined) return;
     if (!troca) { w.innerHTML = '<div class="card full">Este pedido de troca não existe mais.</div>'; return; }
-    var t = troca, h = cartao(t), meuLink = meu ? '<a class="btn" href="?e=' + encodeURIComponent(meu) + '">Ver minhas escalas</a>' : '';
+    var t = troca, h = cartao(t), meuLink = meu ? '<a class="btn" href="' + (user ? '?equipe=1' : '?e=' + encodeURIComponent(meu)) + '">Ver minhas escalas</a>' : '';
     var fim = function(txt, botao){ return h + '<div class="msg" style="margin-top:10px">' + txt + '</div>' + (botao ? '<div class="row" style="justify-content:flex-start;margin-top:10px">' + botao + '</div>' : '') + '</div>'; };
     if (t.para && t.para === meu) w.innerHTML = fim('Você assumiu esta vaga ✓ Ela já está nas suas escalas. Obrigado!', meuLink);
     else if (t.para) w.innerHTML = fim(esc((t.paraNome || 'Outro colega').split(' ')[0]) + ' já assumiu esta vaga. Obrigado mesmo assim!');
     else if (t.cancelada) w.innerHTML = fim('Esse pedido foi cancelado.');
     else if ((t.data || '') < hojeISO()) w.innerHTML = fim('Esse culto já passou.');
-    else if (!eu || eu.owner !== t.owner) w.innerHTML = fim('Para assumir, abra primeiro o <b>seu link pessoal</b> (o que o diretor mandou para você) neste celular. Depois abra este pedido de novo.');
+    else if (!eu || eu.owner !== t.owner) w.innerHTML = user ? fim('A conta ' + esc(user.email || '') + ' não está na equipe desta igreja. Entre com a conta do seu convite.')
+      : fim('Para assumir, entre com a sua conta Google da equipe.', botaoGoogle('data-tgoogle'));
     else if (meu === t.de) w.innerHTML = fim('Este é o seu pedido. Quando um colega assumir, aparece nas suas escalas.', meuLink);
     else if ((eu.funcoes || []).indexOf(t.funcao) < 0) w.innerHTML = fim('Só quem faz ' + esc(t.funcao.toLowerCase()) + ' pode assumir esta vaga.');
     else if ((eu.indisponivel || []).indexOf(t.data) >= 0) w.innerHTML = fim('Você marcou que não pode nesse dia.', meuLink);
@@ -3379,6 +3476,7 @@ function paginaTroca(cfg, id){
       '<div class="muted small" style="margin-top:8px">Você fica com a vaga na hora; ' + esc((t.deNome || 'quem pediu').split(' ')[0]) + ' e o diretor ficam sabendo.</div></div>';
   }
   el.addEventListener('click', function(e){
+    if (e.target.closest('[data-tgoogle]')) { entrarGoogle(fb); return; }
     if (!e.target.closest('[data-assumir]') || enviando || !troca || !eu) return;
     enviando = true; erro = ''; desenhar();
     var agora = new Date().toISOString(), t = troca;
@@ -3397,8 +3495,8 @@ function paginaTroca(cfg, id){
 var cfg = window.PL_FIREBASE;
 var parametros = new URLSearchParams(location.search);
 var codigoPessoal = parametros.get('e'), codigoTroca = parametros.get('t');
-if (codigoPessoal && cfg && cfg.apiKey) {
-  paginaPessoal(cfg, codigoPessoal);
+if ((codigoPessoal || parametros.get('equipe')) && cfg && cfg.apiKey) {
+  paginaPessoal(cfg, codigoPessoal || null);
 } else if (codigoTroca && cfg && cfg.apiKey) {
   paginaTroca(cfg, codigoTroca);
 } else if (cfg && cfg.apiKey && cfg.projectId) {

@@ -44,18 +44,30 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.uid;
     }
 
+    // Login da equipe (29/11): quem entrou com Google tem o uid gravado no documento (campo uid).
+    // Sem uid: vale o link como antes. Com uid: só a própria conta (ou a igreja) lê e responde.
+    function semConta(d) { return !('uid' in d) || d.uid == null; }
+    function eDaConta(d) { return request.auth != null && ('uid' in d) && d.uid == request.auth.uid; }
+
     // Equipe de mídia: cada pessoa é um documento com um código longo e aleatório (o link pessoal).
     // Quem tem o link (sem login) lê o próprio documento e só pode mudar as respostas, os dias em que
     // não pode e quando viu. A lista inteira e o resto só a conta da igreja.
     match /equipe/{codigo} {
-      allow get: if true;
-      allow list: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow get: if semConta(resource.data) || eDaConta(resource.data)
+        || (request.auth != null && resource.data.owner == request.auth.uid);
+      allow list: if request.auth != null && (resource.data.owner == request.auth.uid || resource.data.uid == request.auth.uid);
       allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
       allow update: if (request.auth != null
           && resource.data.owner == request.auth.uid
           && request.resource.data.owner == request.auth.uid)
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm', 'trocas', 'assumidas']);
+        // a pessoa responde (pelo link enquanto não entrou; depois, só com a conta dela)
+        || ((semConta(resource.data) || eDaConta(resource.data))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'indisponivel', 'entregas', 'vistoEm', 'trocas', 'assumidas']))
+        // primeira entrada com Google: liga a conta (só se ainda não tem dona)
+        || (request.auth != null && semConta(resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'contaGoogle', 'entrouEm', 'vistoEm']));
     }
 
     // Pedido de troca (28/11): quem não pode cria pelo link pessoal (o código dele é a prova) e manda o
@@ -72,7 +84,9 @@ service cloud.firestore {
         && request.resource.data.cancelada == false
         && request.resource.data.aplicada == false
         && request.resource.data.de is string
-        && get(/databases/$(database)/documents/equipe/$(request.resource.data.de)).data.owner == request.resource.data.owner;
+        && get(/databases/$(database)/documents/equipe/$(request.resource.data.de)).data.owner == request.resource.data.owner
+        && (semConta(get(/databases/$(database)/documents/equipe/$(request.resource.data.de)).data)
+          || eDaConta(get(/databases/$(database)/documents/equipe/$(request.resource.data.de)).data));
       allow update: if (request.auth != null
           && resource.data.owner == request.auth.uid
           && request.resource.data.owner == request.auth.uid)
@@ -81,6 +95,8 @@ service cloud.firestore {
           && request.resource.data.para is string
           && request.resource.data.para != resource.data.de
           && get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.owner == resource.data.owner
+          && (semConta(get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data)
+            || eDaConta(get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data))
           && resource.data.funcao in get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.get('funcoes', [])
           && !(resource.data.data in get(/databases/$(database)/documents/equipe/$(request.resource.data.para)).data.get('indisponivel', [])))
         || (resource.data.para == null
