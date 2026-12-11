@@ -161,6 +161,24 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
 .navPe{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:flex;flex-direction:column;gap:4px}
 .navConta{padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .navAcoes{display:flex;gap:4px;justify-content:space-between;padding:0 4px}
+/* menu fixo estilo Asana (11/12): seções, quadrado de cor por culto/evento; os painéis abrem ao lado do menu */
+.navSec{display:flex;align-items:center;margin:14px 4px 4px 10px}
+.navSecT{background:transparent;border:0;padding:0;color:var(--muted);font-size:12px;font-weight:500;text-align:left;flex:1}
+button.navSecT:hover{color:var(--text)}
+.navSecMais{background:transparent;border:0;color:var(--muted);font-size:17px;line-height:1;width:26px;height:24px;border-radius:6px}
+.navSecMais:hover{color:var(--text);background:var(--panel)}
+.navLista{display:flex;flex-direction:column;gap:1px}
+.navC{display:flex !important;align-items:center;gap:9px;padding:6px 10px !important}
+.navC .t{font-size:13px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navC .s{margin:0 !important;font-size:11px;flex:none}
+.sq{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.corGrade{display:grid;grid-template-columns:repeat(4,44px);gap:10px;justify-content:center;padding:4px 0}
+.corGrade button{width:44px;height:44px;border-radius:10px;border:2px solid transparent}
+.corGrade button.on{border-color:#fff}
+@media (min-width: 901px){
+  .app.logado #painel,.app.logado #plano,.app.logado #relatos{left:260px}
+  .app.logado .voltarMenu{display:none}
+}
 /* redes sociais */
 .redes{display:flex;flex-direction:column;gap:14px}
 .semana{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}
@@ -484,6 +502,36 @@ var db = store.load();
 var ui = {cultoId: null, itemId: null, eventoId: null, tarefaId: null, view: 'cultos'};
 try { var lembrado = JSON.parse(localStorage.getItem(KEY + '-ui') || 'null'); if (lembrado) { ui.cultoId = lembrado.cultoId; } } catch (e) {}
 
+/* Cor de cada culto/evento (11/12, estilo Asana): cores suaves, nunca vermelho. Sem cor salva, uma fixa pelo id. */
+var CORES = ['#7FB3E0', '#B7A2E8', '#E8C46A', '#9AD0B0', '#E8A6C8', '#8FD3D9', '#D9B38C', '#A8B8F0'];
+function corDe(x){
+  if (x && x.cor) return x.cor;
+  var s = String(x && x.id || ''), h = 0;
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return CORES[h % CORES.length];
+}
+function corNova(){
+  var uso = {}; CORES.forEach(function(c){ uso[c] = 0; });
+  var hoje = hojeISO();
+  db.cultos.forEach(function(c){ if (!c.data || c.data >= hoje) uso[corDe(c)] = (uso[corDe(c)] || 0) + 1; });
+  if (typeof plano !== 'undefined') plano.eventos.forEach(function(e){ if (!e.fixo) uso[corDe(e)] = (uso[corDe(e)] || 0) + 1; });
+  return CORES.slice().sort(function(a, b){ return uso[a] - uso[b]; })[0];
+}
+function escolherCor(titulo, atual, f){
+  var bg = document.createElement('div'); bg.className = 'dialogBg';
+  bg.innerHTML = '<div class="dialog" role="dialog" aria-modal="true" style="max-width:300px"><div style="font-weight:700;font-size:16px">' + esc(titulo) + '</div><div class="corGrade">' +
+    CORES.map(function(c){ return '<button data-cor="' + c + '" class="' + (c === atual ? 'on' : '') + '" style="background:' + c + '" aria-label="Cor"></button>'; }).join('') +
+    '</div><div class="row"><button class="btn" data-x>Cancelar</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click', function(e){
+    var b = e.target.closest('[data-cor]');
+    if (b) { bg.remove(); f(b.dataset.cor); }
+    else if (e.target === bg || e.target.closest('[data-x]')) bg.remove();
+  });
+}
+function mudarCorCulto(c){ escolherCor('Cor', corDe(c), function(cor){ c.cor = cor; salvar(); if (nuvem.user) nuvem.agendar(c.id); render(); }); }
+function mudarCorEvento(ev){ escolherCor('Cor', corDe(ev), function(cor){ ev.cor = cor; plano.salvarEvento(ev); render(); }); }
+function painelAberto(){ return !!((typeof equipe !== 'undefined' && equipe.aberto) || (typeof plano !== 'undefined' && plano.aberto)); }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function salvar(){
   store.save(db);
@@ -505,7 +553,7 @@ var nuvem = {
     nuvem.timers[id] = setTimeout(function(){ nuvem.enviar(id); }, 700);
   },
   dados: function(c){
-    return {owner: nuvem.user.uid, nome: c.nome || '', data: c.data || '', hora: c.hora || '', itens: c.itens, conferido: c.conferido || {}, ultima: ultima(c) || null, atualizadoEm: new Date().toISOString()};
+    return {owner: nuvem.user.uid, nome: c.nome || '', data: c.data || '', hora: c.hora || '', itens: c.itens, conferido: c.conferido || {}, cor: c.cor || '', ultima: ultima(c) || null, atualizadoEm: new Date().toISOString()};
   },
   enviar: function(id, depois){
     var c = db.cultos.find(function(k){ return k.id === id; }); if (!c || !nuvem.user) return;
@@ -563,7 +611,7 @@ function iniciarNuvem(cfg){
         var lista = [];
         snap.forEach(function(d){
           var x = d.data();
-          lista.push({id: d.id, nome: x.nome || '', data: x.data || '', hora: x.hora || '', itens: x.itens || [], conferido: x.conferido || {}, versoes: x.ultima ? [x.ultima] : []});
+          lista.push({id: d.id, nome: x.nome || '', data: x.data || '', hora: x.hora || '', itens: x.itens || [], conferido: x.conferido || {}, cor: x.cor || '', versoes: x.ultima ? [x.ultima] : []});
         });
         var teste = null;
         try { teste = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -997,7 +1045,7 @@ function renderCultos(){
       '<div class="t"><span class="evTag">Evento</span>' + esc(e.nome) + '</div>' +
       '<div class="s">' + esc(dt) + (ab ? ' · ' + ab + ' tarefa' + (ab === 1 ? '' : 's') : '') + (ap ? ' · <span class="warnTxt">' + ap + ' para aprovar</span>' : '') + '</div></button>';
   };
-  if (nuvem.user) { el.innerHTML = menuDiretor(prox, ant, linha); if (emInicio() && document.getElementById('iniBox')) renderInicio(); return; }
+  if (nuvem.user) { el.innerHTML = menuDiretor(prox, ant); if (emInicio() && document.getElementById('iniBox')) renderInicio(); return; }
   var mes = null;
   var bloco = function(l){ l.forEach(function(k){
     var d = parseData(k.data), m = d ? MESES[d.getMonth()] + ' ' + d.getFullYear() : 'sem data';
@@ -1211,31 +1259,39 @@ var MENU_IC = {
   redes: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.8"/><path d="M16.8 7.2h.01"/></svg>',
   producao: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>',
   equipe: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.5 2.7 1.9 3 4.4"/></svg>',
+  escala: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/></svg>',
   arquivos: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'
 };
-function menuDiretor(prox, ant, linha){
-  var nf = faltamInicio(), fx = plano.fixos();
+function menuDiretor(prox, ant){
+  var nf = faltamInicio(), fx = plano.fixos(), aberto = painelAberto();
   var aprovar = plano.demandas.filter(function(d){ return plano.estado(d) === 'para_aprovar'; }).length;
   var item = function(attrs, ic, nome, n, on){
     return '<button class="navItem' + (on ? ' on' : '') + '" ' + attrs + '><span class="navIc">' + MENU_IC[ic] + '</span><span class="navNome">' + nome + '</span>' + (n ? '<span class="navN">' + n + '</span>' : '') + '</button>';
   };
+  var dm = function(d){ return d ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''; };
+  var linha = function(k){
+    var x = k.x, ev = k.tipo === 'evento', on = !aberto && !ui.redes && (ev ? x.id === ui.eventoId : (x.id === ui.cultoId && !ui.eventoId));
+    return '<button class="culto navC' + (on ? ' on' : '') + '" ' + (ev ? 'data-evento' : 'data-culto') + '="' + x.id + '">' +
+      '<span class="sq" style="background:' + corDe(x) + '"></span><span class="t">' + esc(x.nome || 'Sem nome') + '</span>' +
+      '<span class="s">' + esc(ev ? dm(x.inicio) : dm(x.data)) + '</span></button>';
+  };
   var h = '<div class="navLogo brand" title="Início"><span class="nome">un<i></i></span></div>';
-  h += item('data-ini="home"', 'inicio', 'Início', nf, emInicio());
-  h += item('data-pl="calendario"', 'cultos', 'Cultos e eventos', 0, !ui.redes && (!!ui.cultoId || (!!ui.eventoId && ui.eventoId !== fx.id)));
-  h += '<div class="navSub"><button class="navNovo" data-pl="novo">+ Novo</button>';
+  h += item('data-ini="home"', 'inicio', 'Início', nf, !aberto && emInicio());
+  h += '<div class="navSec"><button class="navSecT" data-pl="calendario" title="Calendário">Cultos e eventos</button><button class="navSecMais" data-pl="novo" aria-label="Novo culto ou evento">+</button></div><div class="navLista">';
   prox.slice(0, 8).forEach(function(k){ h += linha(k); });
   if (!prox.length) h += '<div class="muted small" style="padding:4px 10px">Nada marcado.</div>';
   if (ant.length) {
     h += '<button class="navNovo" data-nav="anteriores">' + (ui.verAnteriores ? '▾' : '▸') + ' Anteriores (' + ant.length + ')</button>';
     if (ui.verAnteriores) ant.slice(0, 12).forEach(function(k){ h += linha(k); });
   }
-  h += '</div>';
-  h += item('data-pl="quadro"', 'producao', 'Produção', aprovar, false);
+  h += '</div><div class="navSec"><span class="navSecT">Equipe</span></div>';
+  h += item('data-nav="mes"', 'escala', 'Escala do mês', 0, equipe.aberto === 'mes');
+  h += item('data-pl="quadro"', 'producao', 'Produção', aprovar, !!plano.aberto && plano.aba === 'quadro');
   var semana = iso(new Date(Date.now() + 6 * 864e5)), hojeR = hojeISO();
   var nRedes = redes.posts.filter(function(x){ return x.data >= hojeR && x.data <= semana && redes.estado(x) !== 'publicado'; }).length;
-  h += item('data-nav="redes"', 'redes', 'Redes sociais', nRedes, !!ui.redes);
-  h += item('data-nav="equipe"', 'equipe', 'Equipe', 0, false);
-  h += item('data-evento="' + fx.id + '"', 'arquivos', 'Arquivos da igreja', 0, ui.eventoId === fx.id);
+  h += item('data-nav="redes"', 'redes', 'Redes sociais', nRedes, !aberto && !!ui.redes);
+  h += item('data-nav="equipe"', 'equipe', 'Pessoas', 0, equipe.aberto === 'equipe');
+  h += item('data-evento="' + fx.id + '"', 'arquivos', 'Arquivos', 0, !aberto && ui.eventoId === fx.id);
   h += '<div style="flex:1"></div><div class="navPe"><div class="muted small navConta" id="navConta">' + esc(document.getElementById('modeNote').textContent || (nuvem.user.email || '')) + '</div>' +
     '<div class="navAcoes"><button class="btn link small" data-nav="mais" aria-label="Mais opções">⋯</button><button class="btn link small" data-nav="sair">Sair</button></div></div>';
   return h;
@@ -1388,7 +1444,7 @@ function mostrarLink(i){
 
 function novoCulto(base, data){
   var c = base ? JSON.parse(JSON.stringify(retrato(base))) : {nome: data ? 'Culto' : 'Culto de domingo', data: data || proximoDomingo(), hora: '19:00', itens: []};
-  c.id = uid(); c.versoes = [];
+  c.id = uid(); c.versoes = []; c.cor = corNova();
   if (base) { c.nome = base.nome + ' (cópia)'; c.data = proximoDomingo(); c.itens.forEach(function(i){ i.id = uid(); }); }
   db.cultos.push(c); ui.cultoId = c.id; ui.itemId = null; ui.eventoId = null; ui.tarefaId = null; ui.view = 'roteiro';
   salvar(); render();
@@ -1529,7 +1585,7 @@ var relatos = {
   abrir: function(){
     if (!relatos.dona()) return;
     var el = document.getElementById('relatos'); el.style.display = 'flex';
-    el.innerHTML = '<div class="bar"><button class="btn link" data-rl="fechar">‹ Voltar</button><span class="t">Relatos</span></div><div class="wrap"><div class="muted">Carregando…</div></div>';
+    el.innerHTML = '<div class="bar"><button class="btn link voltarMenu" data-rl="fechar">‹ Voltar</button><span class="t">Relatos</span></div><div class="wrap"><div class="muted">Carregando…</div></div>';
     var F = nuvem.m;
     if (relatos.parar) relatos.parar();
     relatos.parar = F.onSnapshot(F.collection(nuvem.fs, 'relatos'), function(snap){
@@ -1560,7 +1616,7 @@ var relatos = {
         (r.resolvido ? '<button class="btn small" data-rl="reabrir" data-id="' + esc(r.id) + '">Reabrir</button>' : '<button class="btn small" data-rl="resolvido" data-id="' + esc(r.id) + '">Resolvido</button>') +
         '<button class="btn link small" data-rl="apagar" data-id="' + esc(r.id) + '">Apagar</button></div></div>';
     }
-    var h = '<div class="bar"><button class="btn link" data-rl="fechar">‹ Voltar</button><span class="t">Relatos · ' + abertos.length + ' aberto' + (abertos.length === 1 ? '' : 's') + '</span></div><div class="wrap rlWrap">';
+    var h = '<div class="bar"><button class="btn link voltarMenu" data-rl="fechar">‹ Voltar</button><span class="t">Relatos · ' + abertos.length + ' aberto' + (abertos.length === 1 ? '' : 's') + '</span></div><div class="wrap rlWrap">';
     h += abertos.length ? abertos.map(card).join('') : '<div class="empty">Nenhum problema aberto.</div>';
     if (feitos.length) {
       h += '<button class="btn link" data-rl="vertodos">' + (relatos.mostrarResolvidos ? 'Esconder' : 'Ver') + ' os resolvidos (' + feitos.length + ')</button>';
@@ -1659,6 +1715,7 @@ function menuItem(id, x, y){
 function menuCulto(id, x, y){
   var c = db.cultos.find(function(k){ return k.id === id; }); if (!c) return;
   menu(x, y, [
+    {t: 'Cor', f: function(){ mudarCorCulto(c); }},
     {t: 'Duplicar para o próximo domingo', f: function(){ novoCulto(c); }},
     {t: 'Salvar como modelo', f: function(){ modelos.salvarComo(c); }},
     '-',
@@ -2111,9 +2168,9 @@ var equipe = {
   abrir: function(tipo){
     equipe.aberto = tipo;
     var el = document.getElementById('painel'); el.style.display = 'flex';
-    equipe.desenhar();
+    equipe.desenhar(); if (nuvem.user) renderCultos();
   },
-  fechar: function(){ equipe.aberto = null; var el = document.getElementById('painel'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } },
+  fechar: function(){ var era = equipe.aberto; equipe.aberto = null; var el = document.getElementById('painel'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } if (era && nuvem.user) renderCultos(); },
   desenhar: function(){
     var el = document.getElementById('painel'); if (!el || !equipe.aberto) return;
     var foco = document.activeElement && document.activeElement.id, ini = foco && document.activeElement.selectionStart;
@@ -2122,8 +2179,8 @@ var equipe = {
   },
 
   htmlEquipe: function(){
-    var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Equipe de mídia</span>' +
-      '<button class="btn small" data-eq="abrirMes">Escala do mês</button></div><div class="wrap">';
+    var h = '<div class="bar"><button class="btn link voltarMenu" data-eq="fechar">‹ Voltar</button><span class="t">Equipe de mídia</span>' +
+      '<button class="btn small voltarMenu" data-eq="abrirMes">Escala do mês</button></div><div class="wrap">';
     h += '<div class="card full"><div class="lbl">Funções</div><div class="muted small">O que a função entrega vira tarefa sozinha para quem for escalado nela em cada culto.</div>' + equipe.funcoes.map(function(f, k){
       return '<div class="funcRow"><div class="fchips"><button data-eq="tirarFuncao" data-k="' + k + '" title="Tirar esta função">' + esc(f) + ' ×</button></div><div class="fchips">' +
         equipe.tarefasDe(f).map(function(x, j){ return '<button class="tarefaF" data-eq="editarTarefaF" data-f="' + esc(f) + '" data-j="' + j + '" title="Mudar ou tirar">' + esc(x.titulo) + ' · ' + prazoTexto(x.dias) + '</button>'; }).join('') +
@@ -2238,8 +2295,8 @@ var equipe = {
   htmlMes: function(){
     if (!equipe.mes) equipe.mes = equipe.mesInicial();
     var mes = equipe.mes, lista = equipe.cultosDoMes(mes), nomeMes = equipe.MESES[+mes.slice(5, 7) - 1];
-    var h = '<div class="bar"><button class="btn link" data-eq="fechar">‹ Voltar</button><span class="t">Escala do mês</span>' +
-      '<button class="btn small" data-eq="abrirEquipe">Equipe</button></div><div class="wrap"><div class="card full">';
+    var h = '<div class="bar"><button class="btn link voltarMenu" data-eq="fechar">‹ Voltar</button><span class="t">Escala do mês</span>' +
+      '<button class="btn small voltarMenu" data-eq="abrirEquipe">Pessoas</button></div><div class="wrap"><div class="card full">';
     h += '<div class="mesTopo"><div class="row" style="gap:6px"><button class="btn small" data-eq="mesAntes" aria-label="Mês anterior">‹</button>' +
       '<span class="mesNome">' + nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1) + ' ' + mes.slice(0, 4) + '</span>' +
       '<button class="btn small" data-eq="mesDepois" aria-label="Próximo mês">›</button></div>' +
@@ -2739,13 +2796,13 @@ var plano = {
   abrir: function(aba){
     plano.aba = aba || plano.aba;
     if (!plano.mes) plano.mes = hojeISO().slice(0, 7);
-    plano.aberto = true; var el = document.getElementById('plano'); el.style.display = 'flex'; plano.desenhar();
+    plano.aberto = true; var el = document.getElementById('plano'); el.style.display = 'flex'; plano.desenhar(); if (nuvem.user) renderCultos();
   },
-  fechar: function(){ plano.aberto = null; var el = document.getElementById('plano'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } },
+  fechar: function(){ var era = plano.aberto; plano.aberto = null; var el = document.getElementById('plano'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } if (era && nuvem.user) renderCultos(); },
   desenhar: function(){
     var el = document.getElementById('plano'); if (!el || !plano.aberto) return;
     var foco = document.activeElement && document.activeElement.id;
-    var h = '<div class="bar"><button class="btn link" data-pl="fechar">‹ Voltar</button><span class="t">' + (plano.aba === 'quadro' ? 'Produção' : 'Calendário') + '</span><div class="abas">' +
+    var h = '<div class="bar"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button><span class="t">' + (plano.aba === 'quadro' ? 'Produção' : 'Calendário') + '</span><div class="abas">' +
       [['quadro', 'Quadro'], ['calendario', 'Calendário']].map(function(a){
         return '<button class="' + (plano.aba === a[0] ? 'on' : '') + '" data-pl="aba" data-a="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div></div>';
     if (plano.erro) h += '<div class="msg bad" style="padding:12px 16px">Sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
@@ -2827,7 +2884,7 @@ var plano = {
     ]);
   },
   novoEvento: function(data){
-    var novo = {id: uid(), nome: 'Novo evento', inicio: data || '', fim: data || '', marcos: [], links: [], criadoEm: new Date().toISOString()};
+    var novo = {id: uid(), nome: 'Novo evento', cor: corNova(), inicio: data || '', fim: data || '', marcos: [], links: [], criadoEm: new Date().toISOString()};
     plano.eventos.push(novo); plano.salvarEvento(novo);
     ui.eventoId = novo.id; ui.cultoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; render();
     var n = document.getElementById('evNome'); if (n) { n.focus(); n.select(); }
@@ -3145,6 +3202,8 @@ document.addEventListener('click', function(e){
   if (menuEl && !menuEl.contains(e.target)) fecharMenu();
   var t = e.target;
   if (t.closest('#novoCulto')) return novoCulto();
+  /* menu fixo: qualquer item do menu fecha o painel aberto ao lado (Escala, Produção, Pessoas) */
+  if (nuvem.user && t.closest('#cultos') && !t.closest('[data-nav="anteriores"],[data-nav="mais"],[data-pl="novo"]')) { equipe.fechar(); plano.fechar(); relatos.fechar(); }
   var rb2 = t.closest('[data-rp]'); if (rb2) return redes.acao(rb2);
   var pcb = t.closest('[data-pc]'); if (pcb) return notas.acao(pcb);
   if (t.closest('[data-culto],[data-evento]') || (t.closest('[data-ini]') && t.closest('[data-ini]').dataset.ini !== 'pedirVertical')) ui.redes = false;
@@ -3155,6 +3214,7 @@ document.addEventListener('click', function(e){
     if (na === 'redes') { ui.redes = true; ui.semana = null; ui.cultoId = null; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.postId = null; ui.view = 'roteiro'; return render(); }
     if (na === 'anteriores') { ui.verAnteriores = !ui.verAnteriores; return renderCultos(); }
     if (na === 'equipe') return equipe.abrir('equipe');
+    if (na === 'mes') { equipe.mes = equipe.mes || equipe.mesInicial(); return equipe.abrir('mes'); }
     if (na === 'sair') return document.getElementById('sair').click();
     if (na === 'mais') { var rm = nb.getBoundingClientRect(); return relatos.menu(rm.left, Math.max(10, rm.top - 56)); }
   }
@@ -3195,6 +3255,10 @@ document.addEventListener('contextmenu', function(e){
   var li = e.target.closest('[data-item]'), cb = e.target.closest('[data-culto]');
   if (li) { e.preventDefault(); menuItem(li.dataset.item, e.clientX, e.clientY); }
   else if (cb) { e.preventDefault(); menuCulto(cb.dataset.culto, e.clientX, e.clientY); }
+  else if (nuvem.user && e.target.closest('#cultos [data-evento]')) {
+    var ev = plano.evento(e.target.closest('[data-evento]').dataset.evento);
+    if (ev && !ev.fixo) { e.preventDefault(); menu(e.clientX, e.clientY, [{t: 'Cor', f: function(){ mudarCorEvento(ev); }}]); }
+  }
 });
 
 /* Toque longo (celular) abre o mesmo menu do botão direito. */
