@@ -1170,7 +1170,7 @@ var redes = {
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       redes.posts = l; redes.redesenhar();
     }, function(e){ console.warn('posts', e); redes.semPermissao = /permission/i.test(String(e && e.code || e)); redes.redesenhar(); }));
-    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; plano.eu = x.eu || ''; caixa.vista = x.caixaVista || ''; redes.redesenhar(); }).catch(function(){});
+    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; caixa.vista = x.caixaVista || ''; redes.redesenhar(); }).catch(function(){});
   },
   redesenhar: function(){
     if (!nuvem.user) return;
@@ -1423,7 +1423,7 @@ function menuDiretor(prox, ant){
   };
   var h = '<div class="navLogo brand" title="Início"><span class="nome">un<i></i></span></div>';
   h += item('data-ini="home"', 'inicio', 'Início', nf, !aberto && emInicio());
-  h += item('data-pl="minhas"', 'minhas', 'Minhas tarefas', plano.eu ? plano.demandas.filter(function(d){ return d.pessoa === plano.eu && plano.estado(d) !== 'pronto'; }).length : 0, !!plano.aberto && plano.aba === 'minhas');
+  h += item('data-pl="minhas"', 'minhas', 'Minhas tarefas', plano.demandas.filter(function(d){ return plano.minha(d) && plano.estado(d) !== 'pronto'; }).length, !!plano.aberto && plano.aba === 'minhas');
   h += item('data-pl="caixa"', 'caixa', 'Caixa de entrada', caixa.naoLidas(), !!plano.aberto && plano.aba === 'caixa');
   h += '<div class="navSec"><button class="navSecT" data-pl="calendario" title="Calendário">Cultos e eventos</button><button class="navSecMais" data-pl="novo" aria-label="Novo culto ou evento">+</button></div><div class="navLista">';
   prox.slice(0, 8).forEach(function(k){ h += linha(k); });
@@ -2858,7 +2858,7 @@ function tipoPeloTitulo(t){
   return 'Outro';
 }
 var plano = {
-  eventos: [], demandas: [], parar_: [], aberto: null, aba: 'producao', vista: 'lista', filtro: '', lado: null, eu: '', mes: null,
+  eventos: [], demandas: [], parar_: [], aberto: null, aba: 'producao', vista: 'lista', filtro: '', lado: null, mes: null,
   ouvir: function(){
     plano.parar();
     var F = nuvem.m, fs = nuvem.fs, u = nuvem.user.uid;
@@ -2874,7 +2874,7 @@ var plano = {
     }, function(e){ console.warn('demandas', e); plano.erro = true; plano.atualizar(); }));
     redes.ouvir(F, fs, u);
   },
-  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; plano.pronto = false; plano.eu = ''; redes.posts = []; plano.fechar(); },
+  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; plano.pronto = false; redes.posts = []; plano.fechar(); },
   evento: function(id){ return plano.eventos.find(function(e){ return e.id === id; }) || (nuvem.user && id === 'fixos_' + nuvem.user.uid ? plano.fixos() : null); },
   /* "Arquivos da igreja" (26/11): o que não muda toda semana (abertura, arte da célula, avisos que
    * repetem). É um evento especial (fixo, sem datas) para reaproveitar a página e o "Usar no culto". */
@@ -3105,7 +3105,7 @@ var plano = {
       h = '<div class="bar" style="border:0;padding-bottom:0"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button></div>' +
         '<div class="plTopo"><div class="t1">' + (plano.aba === 'minhas' ? 'Minhas tarefas' : 'Caixa de entrada') + '</div></div><div class="plAbas"></div>';
       var dm = plano.lado && plano.demanda(plano.lado); if (plano.lado && !dm) plano.lado = null;
-      var cp = plano.aba === 'caixa' ? caixa.html() : !plano.eu ? '<div style="padding:16px 10px"><button class="btn" data-pl="quemSou">Quem é você na equipe?</button></div>' : plano.htmlLista(true);
+      var cp = plano.aba === 'caixa' ? caixa.html() : plano.htmlLista(true);
       el.innerHTML = h + '<div class="plGrid"><div class="plMain">' + cp + '</div>' + (dm ? '<aside class="plLado">' + plano.htmlTarefa(dm, true) + '</aside>' : '') + '</div>';
       el.scrollTop = rol; if (foco && el.querySelector('#' + foco)) el.querySelector('#' + foco).focus();
       return;
@@ -3130,7 +3130,7 @@ var plano = {
   filtradas: function(){
     var hoje = hojeISO();
     return plano.demandas.filter(function(d){
-      if (plano.filtro === 'meus') return !!plano.eu && d.pessoa === plano.eu;
+      if (plano.filtro === 'meus') return plano.minha(d);
       if (plano.filtro === 'atrasados') return plano.estado(d) !== 'pronto' && !!d.prazo && d.prazo < hoje;
       return true;
     });
@@ -3138,7 +3138,7 @@ var plano = {
   /* as aprovadas há mais de 2 semanas saem da Produção (ficam no culto/evento) */
   recente: function(d){ return plano.estado(d) !== 'pronto' || (d.aprovadoEm || d.estadoEm || d.atualizadoEm || '') >= new Date(Date.now() - 14 * 864e5).toISOString(); },
   htmlLista: function(soMinhas){
-    var hoje = hojeISO(), l = (soMinhas ? plano.demandas.filter(function(d){ return d.pessoa === plano.eu; }) : plano.filtradas()).filter(plano.recente);
+    var hoje = hojeISO(), l = (soMinhas ? plano.demandas.filter(plano.minha) : plano.filtradas()).filter(plano.recente);
     var grupos = [['para_aprovar', 'Para aprovar'], ['ajustar', 'Ajustar'], ['a_fazer', 'A fazer'], ['fazendo', 'Fazendo'], ['pronto', 'Pronto']];
     var h = '<table class="cTab prodTab"><tr><th>Tarefa</th><th class="colOnde">De onde</th><th>Responsável</th><th>Prazo</th><th>Estado</th></tr>';
     grupos.forEach(function(g){
@@ -3164,9 +3164,17 @@ var plano = {
     if (ui.tarefaId) { ui.tarefaId = null; renderEditor(); }
     plano.desenhar();
   },
-  escolherEu: function(f){
-    escolherDe('Quem é você na equipe?', equipe.pessoas.map(function(p){
-      return {t: p.nome || 'Sem nome', f: function(){ plano.eu = p.id; conf_perfil({eu: p.id}); if (f) f(); renderCultos(); }}; }), 'Cadastre as pessoas em Pessoas.');
+  /* Quem está logado (12/12, ela: "cada um vai ter seu login"): a pessoa da equipe com a mesma conta
+   * (e-mail) do login. "Minhas" = as dela + tudo que espera aprovação (aprovar é de quem dirige);
+   * se quem entrou não está na equipe, as sem responsável também. */
+  meu: function(){
+    var em = String(nuvem.user && nuvem.user.email || '').toLowerCase(); if (!em) return '';
+    var p = equipe.pessoas.find(function(x){ return String(x.contaGoogle || x.email || '').toLowerCase() === em; });
+    return p ? p.id : '';
+  },
+  minha: function(d){
+    var eu = plano.meu();
+    return plano.estado(d) === 'para_aprovar' || (eu ? d.pessoa === eu : !d.pessoa);
   },
   htmlQuadro: function(){
     var hoje = hojeISO(), porCol = {a_fazer: [], fazendo: [], para_aprovar: [], pronto: []};
@@ -3285,11 +3293,10 @@ var plano = {
     if (a === 'fechar') plano.fechar();
     else if (a === 'aba') { plano.aba = b.dataset.a; plano.desenhar(); }
     else if (a === 'vista') { plano.vista = b.dataset.v; plano.desenhar(); }
-    else if (a === 'filtro') { var fv = b.dataset.f; if (fv === 'meus' && !plano.eu) plano.escolherEu(function(){ plano.filtro = 'meus'; plano.desenhar(); }); else { plano.filtro = fv; plano.desenhar(); } }
+    else if (a === 'filtro') { plano.filtro = b.dataset.f; plano.desenhar(); }
     else if (a === 'producao') plano.abrir('producao');
     else if (a === 'minhas') { plano.lado = null; plano.abrir('minhas'); }
     else if (a === 'caixa') { plano.lado = null; caixa.abrir(); }
-    else if (a === 'quemSou') plano.escolherEu(function(){ plano.desenhar(); renderCultos(); });
     else if (a === 'cx') caixa.ir(b);
     else if (a === 'novaTarefa') { var nt = plano.novaTarefa({titulo: 'Nova tarefa'}); plano.abrirLado(nt.id); var ti = document.querySelector('#plano #tdTitulo'); if (ti) { ti.focus(); ti.select(); } }
     else if (a === 'fecharLado') { plano.lado = null; plano.desenhar(); }
@@ -3714,9 +3721,8 @@ document.addEventListener('click', function(e){
 document.addEventListener('keydown', function(e){ if (e.key === 'Escape') fecharMenu(); });
 
 document.addEventListener('contextmenu', function(e){
-  var li = e.target.closest('[data-item]'), cb = e.target.closest('[data-culto]'), fm = e.target.closest('[data-pl="filtro"][data-f="meus"]');
-  if (fm) { e.preventDefault(); menu(e.clientX, e.clientY, [{t: 'Quem é você', f: function(){ plano.escolherEu(function(){ plano.filtro = 'meus'; plano.desenhar(); }); }}]); }
-  else if (li) { e.preventDefault(); menuItem(li.dataset.item, e.clientX, e.clientY); }
+  var li = e.target.closest('[data-item]'), cb = e.target.closest('[data-culto]');
+  if (li) { e.preventDefault(); menuItem(li.dataset.item, e.clientX, e.clientY); }
   else if (cb) { e.preventDefault(); menuCulto(cb.dataset.culto, e.clientX, e.clientY); }
   else if (nuvem.user && e.target.closest('#cultos [data-evento]')) {
     var ev = plano.evento(e.target.closest('[data-evento]').dataset.evento);
