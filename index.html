@@ -578,7 +578,7 @@ var nuvem = {
     nuvem.timers[id] = setTimeout(function(){ nuvem.enviar(id); }, 700);
   },
   dados: function(c){
-    return {owner: nuvem.user.uid, nome: c.nome || '', data: c.data || '', hora: c.hora || '', itens: c.itens, conferido: c.conferido || {}, cor: c.cor || '', ultima: ultima(c) || null, atualizadoEm: new Date().toISOString()};
+    return {owner: nuvem.user.uid, nome: c.nome || '', data: c.data || '', hora: c.hora || '', itens: c.itens, conferido: c.conferido || {}, cor: c.cor || '', evento: c.evento || '', ultima: ultima(c) || null, atualizadoEm: new Date().toISOString()};
   },
   enviar: function(id, depois){
     var c = db.cultos.find(function(k){ return k.id === id; }); if (!c || !nuvem.user) return;
@@ -636,7 +636,7 @@ function iniciarNuvem(cfg){
         var lista = [];
         snap.forEach(function(d){
           var x = d.data();
-          lista.push({id: d.id, nome: x.nome || '', data: x.data || '', hora: x.hora || '', itens: x.itens || [], conferido: x.conferido || {}, cor: x.cor || '', versoes: x.ultima ? [x.ultima] : []});
+          lista.push({id: d.id, nome: x.nome || '', data: x.data || '', hora: x.hora || '', itens: x.itens || [], conferido: x.conferido || {}, cor: x.cor || '', evento: x.evento || '', versoes: x.ultima ? [x.ultima] : []});
         });
         var teste = null;
         try { teste = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -726,7 +726,8 @@ function render(){
   document.getElementById('app').dataset.view = ui.view;
   var casa = emInicio();
   /* Na tela de início o painel do meio ocupa também a coluna da direita (menos com uma tarefa aberta). */
-  var semDireita = nuvem.user && ui.cultoId && !ui.eventoId && !ui.redes && culto() && ['rot', 'tar'].indexOf(abaDe(culto())) < 0;
+  var semDireita = nuvem.user && !ui.redes && ((ui.cultoId && !ui.eventoId && culto() && ['rot', 'tar'].indexOf(abaDe(culto())) < 0) ||
+    (ui.eventoId && plano.evento(ui.eventoId) && !plano.evento(ui.eventoId).fixo && ((ui.abas || {})[ui.eventoId] || 'vis') !== 'tar'));
   document.querySelector('.cols').classList.toggle('inicio', (casa || semDireita || (nuvem.user && ui.eventoId === 'fixos_' + nuvem.user.uid) || (ui.redes && !ui.postId)) && !ui.tarefaId);
   renderCultos();
   if (ui.redes && nuvem.user) renderRedes(); else if (ui.eventoId && nuvem.user) renderEvento(); else if (casa) renderInicio(); else renderRoteiro();
@@ -1053,7 +1054,7 @@ function faltamInicio(){ return nuvem.user ? inicio.pendencias(inicio.proximo())
 /* Agenda: cultos e eventos juntos. Primeiro os próximos (do mais perto ao mais longe), depois os anteriores. */
 function renderCultos(){
   var el = document.getElementById('cultos'), hoje = hojeISO();
-  var coisas = db.cultos.map(function(c){ return {tipo: 'culto', x: c, data: c.data || '', ate: c.data || ''}; });
+  var coisas = db.cultos.filter(function(c){ return !(nuvem.user && c.evento && plano.evento(c.evento)); }).map(function(c){ return {tipo: 'culto', x: c, data: c.data || '', ate: c.data || ''}; });
   if (nuvem.user) plano.eventos.forEach(function(e){ if (!e.fixo) coisas.push({tipo: 'evento', x: e, data: e.inicio || '', ate: e.fim || e.inicio || ''}); });
   var prox = coisas.filter(function(k){ return !k.data || k.ate >= hoje; }).sort(function(a, b){ return (a.data || '9').localeCompare(b.data || '9'); });
   var ant = coisas.filter(function(k){ return k.data && k.ate < hoje; }).sort(function(a, b){ return b.data.localeCompare(a.data); });
@@ -1349,7 +1350,9 @@ function htmlCultoTopo(c){
   var proxima = (ultima(c) ? ultima(c).n : 0) + 1, s = situacao(c), vistos = {};
   var avs = equipe.vagas(c).filter(function(v){ return v.pessoa && !vistos[v.pessoa] && (vistos[v.pessoa] = 1); }).map(function(v){ return avatar(equipe.pessoa(v.pessoa)); }).join('');
   var fd = faltamDias(c);
+  var evp = c.evento && plano.evento(c.evento);
   return '<button class="btn link back" data-voltar="cultos">‹ Agenda</button>' +
+    (evp ? '<div><button class="btn link small" data-evento="' + esc(evp.id) + '" style="padding:0;min-height:0"><span class="sq" style="background:' + corDe(evp) + ';margin-right:6px"></span>' + esc(evp.nome) + ' ›</button></div>' : '') +
     '<div class="cHead"><button class="cPic" data-ccor style="background:' + corDe(c) + '" title="Cor">' + esc(iniciais(c.nome)) + '</button>' +
     '<div class="cTit"><input class="titleIn" id="cNome" aria-label="Nome do culto" value="' + esc(c.nome) + '" placeholder="Nome do culto">' +
     '<div class="cWhen"><input type="date" id="cData" aria-label="Data" value="' + esc(c.data) + '"><input type="time" id="cHora" aria-label="Hora" value="' + esc(c.hora) + '">' +
@@ -2309,7 +2312,7 @@ var equipe = {
   fechar: function(){ var era = equipe.aberto; equipe.aberto = null; var el = document.getElementById('painel'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } if (era && nuvem.user) renderCultos(); },
   desenhar: function(){
     var el = document.getElementById('painel');
-    if (!equipe.aberto) { if (document.getElementById('abaEscala') && culto()) renderRoteiro(); return; }
+    if (!equipe.aberto) { if (document.getElementById('abaEscala') && culto()) renderRoteiro(); else if (document.getElementById('abaEscalaEv') && ui.eventoId) renderEvento(); return; }
     if (!el) return;
     var foco = document.activeElement && document.activeElement.id, ini = foco && document.activeElement.selectionStart;
     el.innerHTML = equipe.aberto === 'equipe' ? equipe.htmlEquipe() : equipe.aberto === 'mes' ? equipe.htmlMes() : equipe.htmlEscala(culto());
@@ -2442,6 +2445,13 @@ var equipe = {
     if (equipe.erro) h += '<div class="msg bad">Sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
     if (!equipe.pessoas.length) h += '<div class="msg">Cadastre a equipe primeiro (botão Equipe, no alto).</div>';
     if (!lista.length) return h + '<div class="muted">Nenhum culto marcado em ' + nomeMes + '. Crie os cultos em "Cultos e eventos" e volte aqui.</div></div></div>';
+    h += equipe.htmlTabelaEscala(lista);
+    h += '<div class="muted small" style="margin-top:8px">"Montar" preenche só as vagas vazias, revezando: quem faz a função, pode no dia e serviu menos. O que já tem pessoa não muda. Para trocar, escolha outro nome.</div></div>';
+    return h + equipe.htmlAvisarMes(lista, mes);
+  },
+  /* A tabela cultos × funções (Escala do mês e aba Escala do evento). */
+  htmlTabelaEscala: function(lista){
+    var h = '';
     /* colunas: cada função na ordem da lista de funções (duas vagas de Câmera = duas colunas) */
     var cols = [];
     lista.forEach(function(c){
@@ -2469,8 +2479,10 @@ var equipe = {
       });
       h += '</tr>';
     });
-    h += '</table></div>';
-    h += '<div class="muted small" style="margin-top:8px">"Montar" preenche só as vagas vazias, revezando: quem faz a função, pode no dia e serviu menos. O que já tem pessoa não muda. Para trocar, escolha outro nome.</div></div>';
+    return h + '</table></div>';
+  },
+  htmlAvisarMes: function(lista, mes){
+    var h = '';
     /* avisar: uma mensagem por pessoa com as datas dela no mês */
     var por = equipe.daPessoaNoMes(lista);
     var ids = Object.keys(por).sort(function(a, b){ return (equipe.pessoa(a).nome || '').localeCompare(equipe.pessoa(b).nome || '', 'pt'); });
@@ -2929,7 +2941,7 @@ var plano = {
     var d = plano.demanda(id); if (!d) return;
     plano.fechar();
     if (d.post && redes.post(d.post)) { ui.redes = true; ui.postId = d.post; ui.cultoId = null; ui.eventoId = null; }
-    else if (d.evento && plano.evento(d.evento)) { ui.redes = false; ui.eventoId = d.evento; ui.cultoId = null; }
+    else if (d.evento && plano.evento(d.evento)) { ui.redes = false; ui.eventoId = d.evento; ui.cultoId = null; ui.abas = ui.abas || {}; ui.abas[d.evento] = 'tar'; }
     else if (d.culto && plano.cultoDe(d.culto)) { ui.redes = false; ui.cultoId = d.culto; ui.eventoId = null; ui.abas = ui.abas || {}; ui.abas[d.culto] = 'tar'; }
     ui.itemId = null; ui.tarefaId = id; ui.view = 'item'; render();
   },
@@ -3148,6 +3160,89 @@ var plano = {
 };
 
 /* Página do evento (no lugar do roteiro): datas, tarefas e materiais. */
+/* ---------------- evento em abas (11/12, estilo Asana) ----------------
+ * Mesmo modelo do culto: Visão geral | Programação | Tarefas | Escala | Redes | Arquivos. As sessões da
+ * Programação são cultos com o campo evento = <id do evento> (cada uma com o seu roteiro e a sua escala, e
+ * aparecem na Escala do mês como qualquer culto); no menu só o evento aparece. */
+var ABAS_EVENTO = [['vis', 'Visão geral'], ['prog', 'Programação'], ['tar', 'Tarefas'], ['esc', 'Escala'], ['red', 'Redes'], ['arq', 'Arquivos']];
+function sessoesDe(ev){ return db.cultos.filter(function(c){ return c.evento === ev.id; }).sort(function(a, b){ return ((a.data || '9') + (a.hora || '')).localeCompare((b.data || '9') + (b.hora || '')); }); }
+function postsDoEvento(ev){
+  var ids = sessoesDe(ev).map(function(c){ return c.id; });
+  return redes.posts.filter(function(x){ return x.evento === ev.id || (x.culto && ids.indexOf(x.culto) >= 0); }).sort(function(a, b){ return ((a.data || '9') + (a.hora || '')).localeCompare((b.data || '9') + (b.hora || '')); });
+}
+function novaSessao(ev){
+  var c = {id: uid(), nome: 'Nova sessão', data: ev.inicio || hojeISO(), hora: '19:00', itens: [], versoes: [], cor: corDe(ev), evento: ev.id};
+  db.cultos.push(c); salvar(); if (nuvem.user) nuvem.agendar(c.id);
+  ui.cultoId = c.id; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; ui.abas = ui.abas || {}; ui.abas[c.id] = 'rot'; render();
+  var n = document.getElementById('cNome'); if (n) { n.focus(); n.select(); }
+}
+function renderEventoAbas(ev, linhaMat, formLink, mats){
+  ui.abas = ui.abas || {};
+  var a = ui.abas[ev.id] || 'vis', hoje = hojeISO(), ses = sessoesDe(ev), vistos = {};
+  var avs = [];
+  ses.forEach(function(c){ equipe.vagas(c).forEach(function(v){ if (v.pessoa && !vistos[v.pessoa]) { vistos[v.pessoa] = 1; avs.push(equipe.pessoa(v.pessoa)); } }); });
+  var nd = ev.inicio && ev.fim ? Math.round((new Date(ev.fim + 'T12:00') - new Date(ev.inicio + 'T12:00')) / 864e5) + 1 : 0;
+  var fd = ev.inicio ? faltamDias({data: ev.inicio}) : '';
+  var h = '<button class="btn link back" data-voltar="cultos">‹ Agenda</button>' +
+    '<div class="cHead"><button class="cPic" data-ecor style="background:' + corDe(ev) + '" title="Cor">' + esc(iniciais(ev.nome)) + '</button>' +
+    '<div class="cTit"><input class="titleIn" id="evNome" data-ecampo="nome" aria-label="Nome do evento" value="' + esc(ev.nome) + '" placeholder="Nome do evento">' +
+    '<div class="cWhen"><input type="date" id="evI" data-ecampo="inicio" aria-label="Começa" value="' + esc(ev.inicio || '') + '"><span>até</span><input type="date" id="evF" data-ecampo="fim" aria-label="Termina" value="' + esc(ev.fim || '') + '">' +
+    (nd > 1 ? '<span>· ' + nd + ' dias</span>' : '') + (fd ? '<span>· ' + esc(fd) + '</span>' : '') + '</div></div>' +
+    (avs.length ? '<span class="avs">' + avs.slice(0, 5).map(function(p){ return avatar(p); }).join('') + (avs.length > 5 ? '<span class="av" style="background:#8c8c8c">+' + (avs.length - 5) + '</span>' : '') + '</span>' : '') +
+    '<button class="btn headPub" data-emais aria-label="Mais opções" style="min-height:40px">⋯</button></div>' +
+    '<div class="cAbas" role="tablist">' + ABAS_EVENTO.map(function(x){ return '<button role="tab" data-eaba="' + x[0] + '" class="' + (a === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  var corpo = '';
+  if (a === 'vis') {
+    var l = plano.tarefasDe('evento', ev.id), feitas = l.filter(function(d){ return plano.estado(d) === 'pronto'; }).length;
+    var vagas = 0, cheias = 0; ses.forEach(function(c){ equipe.vagas(c).forEach(function(v){ vagas++; if (v.pessoa) cheias++; }); });
+    var dias = {}; ses.forEach(function(c){ if (c.data) dias[c.data] = 1; });
+    var ps = postsDoEvento(ev);
+    var card = function(aba, nome, big, sub){ return '<button class="cCard" data-eaba="' + aba + '"><div class="muted small">' + nome + '</div><div class="big">' + big + '</div><div class="muted small">' + sub + '</div></button>'; };
+    corpo = '<div class="cCards">' +
+      card('prog', 'Programação', ses.length + (ses.length === 1 ? ' sessão' : ' sessões'), Object.keys(dias).length ? Object.keys(dias).length + (Object.keys(dias).length === 1 ? ' dia' : ' dias') : 'nenhuma ainda') +
+      card('tar', 'Tarefas', l.length ? feitas + ' de ' + l.length : '0', l.length ? 'feitas' : 'nenhuma') +
+      card('esc', 'Escala', vagas ? cheias + ' de ' + vagas : '0', vagas ? 'vagas preenchidas' : 'sem sessões') +
+      card('red', 'Redes', ps.length + (ps.length === 1 ? ' post' : ' posts'), ps.length ? 'do evento e das sessões' : 'nenhum') + '</div>';
+    var pend = [];
+    ses.forEach(function(c){ if (!equipe.passou(c)) inicio.pendencias(c).forEach(function(p){ var d = String(p.dados || ''); if (d === c.id || d.indexOf(c.id + '|') === 0) pend.push(Object.assign({}, p, {sub: (c.nome || 'Sessão') + (p.sub ? ' · ' + p.sub : '')})); }); });
+    l.forEach(function(d){
+      var est = plano.estado(d);
+      if (est === 'para_aprovar') pend.push({icone: 'check', texto: d.titulo + ' esperando aprovação', sub: (inicio.nome(d.pessoa) || 'Alguém') + ' mandou', botao: 'Ver', acao: 'tarefa', dados: d.id});
+      else if (est !== 'pronto' && d.prazo && d.prazo < hoje) pend.push({icone: 'clock', texto: d.titulo + ' atrasada', sub: (inicio.nome(d.pessoa) || 'Sem responsável') + ' · prazo ' + d.prazo.slice(8, 10) + '/' + d.prazo.slice(5, 7), botao: 'Ver', acao: 'tarefa', dados: d.id, urgente: true});
+    });
+    corpo += '<div class="iniPend"><div class="iniPendT"><span>Precisa de você</span><span class="muted">' + (pend.length || '') + '</span></div>' +
+      (pend.length ? '' : '<div class="iniOk">Nada pendente ✓</div>') + pend.map(function(p){
+        return '<div class="iniItem"><span class="iniIc' + (p.urgente ? ' urg' : '') + '">' + inicio.ICONES[p.icone] + '</span><div class="iniTx"><div>' + esc(p.texto) + '</div>' + (p.sub ? '<div class="muted small">' + esc(p.sub) + '</div>' : '') + '</div>' +
+          '<button class="btn small' + (p.principal ? ' primary' : '') + '" data-ini="' + p.acao + '" data-d="' + esc(p.dados) + '">' + esc(p.botao) + '</button></div>';
+      }).join('') + '</div>';
+    corpo += '<div class="secao"><div class="lblSec">Datas importantes</div><div class="fchips">' + (ev.marcos || []).map(function(mk, k){
+      return '<span class="marcoChip"><b>' + esc(mk.data.slice(8, 10) + '/' + mk.data.slice(5, 7)) + '</b> ' + esc(mk.nome) + '<button data-pl="tirarMarco" data-k="' + k + '" title="Remover">×</button></span>'; }).join('') + '</div>' +
+      '<form class="addTarefa" data-plform="marco"><input id="mkNome" placeholder="Ex.: Inscrições abrem" autocomplete="off" required><input id="mkData" type="date" required><button class="btn">Adicionar</button></form></div>';
+  } else if (a === 'prog') {
+    corpo = '<table class="cTab"><tr><th>Sessão</th><th>Quando</th><th>Roteiro</th><th>Escala</th></tr>';
+    var dia = null;
+    ses.forEach(function(c){
+      if (c.data !== dia) { dia = c.data; corpo += '<tr><td colspan="4" class="lblSec" style="padding-top:16px">' + esc(c.data ? DIAS_LONGOS[new Date(c.data + 'T12:00').getDay()] + ' ' + c.data.slice(8, 10) + '/' + c.data.slice(5, 7) : 'Sem data') + '</td></tr>'; }
+      var vg = equipe.vagas(c), ch = vg.filter(function(v){ return v.pessoa; }).length;
+      corpo += '<tr data-ini="culto" data-d="' + esc(c.id) + '"><td>' + esc(c.nome || 'Sessão') + '</td><td class="muted">' + esc(c.hora || '') + '</td>' +
+        '<td><span class="pill">' + c.itens.length + (c.itens.length === 1 ? ' item' : ' itens') + '</span></td><td class="muted">' + (vg.length ? ch + ' de ' + vg.length : '—') + '</td></tr>';
+    });
+    corpo += '</table>' + (ses.length ? '' : '<div class="muted small" style="padding:12px 10px">Nenhuma sessão ainda. Cada sessão tem o seu roteiro e a sua escala.</div>') +
+      '<div style="padding:10px 0"><button class="btn ghost" data-esessao>+ Nova sessão</button></div>';
+  } else if (a === 'tar') corpo = plano.htmlTarefas('evento', ev.id);
+  else if (a === 'esc') corpo = '<div id="abaEscalaEv">' + (ses.length ? equipe.htmlTabelaEscala(ses) : '<div class="muted">Crie as sessões na Programação; cada uma tem a sua escala.</div>') + '</div>';
+  else if (a === 'red') {
+    var pl = postsDoEvento(ev);
+    corpo = '<table class="cTab"><tr><th>Post</th><th>Redes</th><th>Quando</th><th>Estado</th></tr>' + pl.map(function(x){
+      return '<tr data-ini="post" data-d="' + esc(x.id) + '"><td>' + esc(x.titulo || 'Post') + '</td><td class="muted">' + esc((x.redes || []).map(function(r){ return redes.rede(r).nome; }).join(' · ')) + '</td>' +
+        '<td class="muted">' + esc(diaCurto(x.data)) + '</td><td><span class="pill">' + esc(ESTADO_POST[redes.estado(x)]) + '</span></td></tr>';
+    }).join('') + '</table>' + (pl.length ? '' : '<div class="muted small" style="padding:12px 10px">Nenhum post deste evento.</div>') +
+      '<div style="padding:10px 0"><button class="btn ghost" data-epost>+ Novo post</button></div>';
+  } else if (a === 'arq') {
+    corpo = '<div class="secao">' + (mats.length ? mats.map(linhaMat).join('') : '<div class="muted small">As entregas aprovadas das tarefas aparecem aqui sozinhas. Também dá para colar um link do Drive.</div>') + formLink + '</div>';
+  }
+  document.getElementById('roteiro').innerHTML = h + '<div class="cCorpo" style="display:flex;flex-direction:column;gap:14px">' + corpo + '</div>';
+}
 function renderEvento(){
   var el = document.getElementById('roteiro'), ev = plano.evento(ui.eventoId);
   if (!ev) { el.innerHTML = '<div class="empty">Carregando o evento…</div>'; return; }
@@ -3165,6 +3260,7 @@ function renderEvento(){
       '<div class="secao"><div class="lblSec">Arquivos</div>' + (mats.length ? mats.map(linhaMat).join('') : '<div class="muted small">Nenhum arquivo ainda. Cole abaixo o link do Drive (e o vertical, se tiver).</div>') + formLink + '</div>';
     return;
   }
+  if (nuvem.user) return renderEventoAbas(ev, linhaMat, formLink, mats);
   var h = '<button class="btn link back" data-voltar="cultos">‹ Agenda</button>' +
     '<div class="head"><div style="flex:1;min-width:240px"><div class="muted small" style="letter-spacing:.5px">EVENTO</div>' +
     '<input class="titleIn" id="evNome" data-ecampo="nome" aria-label="Nome do evento" value="' + esc(ev.nome) + '" placeholder="Nome do evento">' +
@@ -3371,6 +3467,14 @@ document.addEventListener('click', function(e){
   if (t.closest('[data-conferir]')) return conf.abrir();
   if (t.closest('[data-escala]')) return nuvem.user && culto() ? irAba(culto(), 'esc') : equipe.abrir('escala');
   var cab = t.closest('[data-caba]'); if (cab && culto()) return irAba(culto(), cab.dataset.caba);
+  var evA = ui.eventoId && plano.evento(ui.eventoId);
+  var eab = t.closest('[data-eaba]'); if (eab && evA) { ui.abas = ui.abas || {}; ui.abas[evA.id] = eab.dataset.eaba; ui.tarefaId = null; return render(); }
+  if (t.closest('[data-ecor]') && evA) return mudarCorEvento(evA);
+  if (t.closest('[data-esessao]') && evA) return novaSessao(evA);
+  var emb = t.closest('[data-emais]'); if (emb && evA) { var rem = emb.getBoundingClientRect(); return menu(Math.min(rem.left, innerWidth - 220), rem.bottom + 6, [{t: 'Nova sessão', f: function(){ novaSessao(evA); }}, '-', {t: 'Apagar evento', perigo: true, f: function(){ var bx = document.createElement('button'); bx.dataset.pl = 'apagarEvento'; plano.clique(bx); }}]); }
+  if (t.closest('[data-epost]') && evA) { var dpe = evA.inicio ? iso(new Date(new Date(evA.inicio + 'T12:00').getTime() - 7 * 864e5)) : hojeISO();
+    var npe = {id: uid(), titulo: 'Novo post', redes: ['instagram'], formato: 'Feed', data: dpe < hojeISO() ? hojeISO() : dpe, hora: '', legenda: '', estado: 'ideia', publicado: {}, evento: evA.id, criadoEm: new Date().toISOString()};
+    redes.salvar(npe); return inicio.acao({dataset: {ini: 'post', d: npe.id}}); }
   if (t.closest('[data-ccor]') && culto()) return mudarCorCulto(culto());
   var cm = t.closest('[data-cmais]'); if (cm && culto()) { var rcm = cm.getBoundingClientRect(); return menuMaisCulto(culto(), Math.min(rcm.left, innerWidth - 260), rcm.bottom + 6); }
   if (t.closest('[data-cpost]') && culto()) { var cc = culto(), dp = cc.data ? iso(new Date(new Date(cc.data + 'T12:00').getTime() - 864e5)) : hojeISO();
