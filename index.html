@@ -200,6 +200,43 @@ button.navSecT:hover{color:var(--text)}
 .cTab tr[data-ini]{cursor:pointer}
 .cTab tr[data-ini]:hover td{background:var(--panel)}
 .pill{font-size:12px;border-radius:12px;padding:2px 10px;background:#262626;color:#c8c8c8;white-space:nowrap}
+/* Produção e Redes (12/12, etapa 4): abas, lista com "De onde", detalhe ao lado */
+.plTopo{display:flex;align-items:center;gap:10px;padding:18px 16px 4px;flex-wrap:wrap}
+.plTopo .t1{font-size:21px;font-weight:600}
+.plTopo .sub{color:var(--muted);font-size:13px}
+.plAbas{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--line);padding:0 16px;overflow-x:auto;margin-top:8px}
+.plAbas>button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px 10px;font-weight:500;white-space:nowrap;border-radius:0}
+.plAbas>button:hover{color:var(--text)}
+.plAbas>button.on{color:#fff;border-color:#fff}
+.plFil{margin-left:auto;display:flex;gap:4px;padding-bottom:4px}
+.plFil button{background:transparent;border:0;color:var(--muted);padding:4px 10px;border-radius:14px;font-size:13px;white-space:nowrap}
+.plFil button.on{background:var(--panel2);color:#fff}
+.plGrid{display:flex;align-items:flex-start;flex:1}
+.plMain{flex:1;min-width:0;padding:6px 16px 24px}
+.plLado{width:360px;flex:none;border-left:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;max-height:100vh;overflow:auto;background:var(--bg);align-self:stretch}
+.prodTab td.grp{color:#c8c8c8;font-weight:600;padding:18px 10px 6px;font-size:13px}
+.prodTab tr[data-ptarefa],.prodTab tr[data-rp]{cursor:pointer}
+.prodTab tr[data-ptarefa]:hover td,.prodTab tr[data-rp]:hover td{background:var(--panel)}
+.prodTab tr.on td{background:var(--panel2)}
+.prodTab .feita .tt{color:var(--muted)}
+.prodTab .resp{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.prodTab .av{margin-left:0}
+.chk{width:18px;height:18px;border:1.5px solid #555;border-radius:50%;background:none;padding:0;margin-right:10px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:#bbb;vertical-align:-4px;flex:none;min-height:0}
+.chk:hover{border-color:#9be09f}
+.chk.ok{background:#3A3A3A;border-color:#3A3A3A;cursor:default}
+.deOnde{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.tcel{display:flex;align-items:flex-start}
+.tcel .chk{margin-top:1px}
+.cartao .org{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.post .pT .sq{margin-right:6px;vertical-align:0}
+@media (max-width: 900px){
+  .plLado{position:fixed;inset:0;width:auto;max-height:none;z-index:46;border:0}
+  .prodTab .colOnde,.prodTab .colRedes,.prodTab .rn{display:none}
+  .plAbas{flex-wrap:wrap}
+  .plFil{margin-left:0;width:100%;padding:6px 0}
+  .plMain{padding:6px 10px 24px;overflow-x:auto}
+  .prodTab td,.prodTab th{padding-left:6px;padding-right:6px}
+}
 @media (min-width: 901px){
   .app.logado #painel,.app.logado #plano,.app.logado #relatos{left:260px}
   .app.logado .voltarMenu{display:none}
@@ -1133,7 +1170,7 @@ var redes = {
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       redes.posts = l; redes.redesenhar();
     }, function(e){ console.warn('posts', e); redes.semPermissao = /permission/i.test(String(e && e.code || e)); redes.redesenhar(); }));
-    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; redes.redesenhar(); }).catch(function(){});
+    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; plano.eu = x.eu || ''; redes.redesenhar(); }).catch(function(){});
   },
   redesenhar: function(){
     if (!nuvem.user) return;
@@ -1155,15 +1192,19 @@ var redes = {
   html: function(){
     var ini = new Date(redes.semana() + 'T12:00'), hoje = hojeISO(), dias = [];
     for (var k = 0; k < 7; k++) { var d = new Date(ini.getTime() + k * 864e5); dias.push(iso(d)); }
-    var fim = dias[6];
-    var h = '<div class="redes"><div class="iniTopo"><div><div class="lblSec">Dia de postar</div><div class="iniNome">Redes sociais</div></div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-rp="semana" data-d="-7" aria-label="Semana anterior">‹</button>' +
-      '<button class="btn" data-rp="hoje">' + esc(dias[0].slice(8, 10) + '/' + dias[0].slice(5, 7) + ' a ' + fim.slice(8, 10) + '/' + fim.slice(5, 7)) + '</button>' +
-      '<button class="btn" data-rp="semana" data-d="7" aria-label="Próxima semana">›</button><button class="btn primary" data-rp="novo">+ Post</button></div></div>';
+    var fim = dias[6], lista = ui.redesVista === 'lista';
+    /* 12/12 (etapa 4): topo como o da Produção, abas Semana | Lista, cor de onde o post vem */
+    var h = '<div class="redes"><div class="plTopo" style="padding:0"><div><div class="t1">Redes sociais</div>' +
+      (lista ? '' : '<button class="sub btn link" data-rp="hoje" title="Esta semana" style="padding:0;min-height:0">' + esc(dias[0].slice(8, 10) + '/' + dias[0].slice(5, 7) + ' a ' + fim.slice(8, 10) + '/' + fim.slice(5, 7)) + '</button>') + '</div><span style="flex:1"></span>' +
+      (lista ? '' : '<button class="btn" data-rp="semana" data-d="-7" aria-label="Semana anterior">‹</button><button class="btn" data-rp="semana" data-d="7" aria-label="Próxima semana">›</button>') +
+      '<button class="btn primary" data-rp="novo">+ Novo post</button></div>' +
+      '<div class="plAbas" style="padding:0;margin-top:0">' + [['semana', 'Semana'], ['lista', 'Lista']].map(function(a){
+        return '<button class="' + ((ui.redesVista || 'semana') === a[0] ? 'on' : '') + '" data-rp="vista" data-v="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
     if (redes.semPermissao) h += '<div class="msg bad">Os posts estão sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
     h += '<div class="fchips">' + [{id: '', nome: 'Todas'}].concat(redes.todas()).map(function(r){
       return '<button class="' + (redes.filtro === r.id ? 'sim' : '') + '" data-rp="filtro" data-r="' + esc(r.id) + '">' + esc(r.nome) + '</button>'; }).join('') +
       '<button data-rp="novaRede" style="border-style:dashed">+ rede</button></div>';
+    if (lista) return h + redes.htmlLista() + '</div>';
     h += '<div class="semana">';
     dias.forEach(function(dia){
       var posts = redes.posts.filter(function(p){ return p.data === dia && (!redes.filtro || (p.redes || []).indexOf(redes.filtro) >= 0); })
@@ -1175,12 +1216,29 @@ var redes = {
         var peca = redes.pecas(p).filter(function(d){ return plano.estado(d) !== 'pronto' && d.prazo; }).sort(function(a, b){ return a.prazo.localeCompare(b.prazo); })[0];
         h += '<button class="post' + (p.id === ui.postId ? ' on' : '') + '" data-rp="abrir" data-id="' + esc(p.id) + '">' +
           '<span class="pRede">' + esc((p.redes || []).map(function(r){ return redes.rede(r).curto; }).join(' · ') + (p.formato ? ' · ' + p.formato.toLowerCase() : '')) + (p.hora ? ' · ' + esc(p.hora) : '') + '</span>' +
-          '<span class="pT">' + esc(p.titulo || 'Post') + '</span>' +
+          '<span class="pT">' + (deOnde(p) ? '<span class="sq" style="background:' + deOnde(p).cor + '"></span>' : '') + esc(p.titulo || 'Post') + '</span>' +
           '<span class="pE' + (atras || passou ? ' urg' : '') + '">' + (atras ? 'peça atrasada' : passou ? 'não publicado' : ESTADO_POST[est].toLowerCase() + (peca ? ' · peça vence ' + DIAS[new Date(peca.prazo + 'T12:00').getDay()] : '')) + '</span></button>';
       });
       h += '<button class="diaMais" data-rp="novo" data-d="' + dia + '" aria-label="Novo post neste dia">+</button></div>';
     });
     return h + '</div><div class="muted small">A semana mostra o dia de postar. O prazo de cada peça (arte, vídeo) aparece na Produção.</div></div>';
+  },
+  /* Lista: de hoje em diante, mais os atrasados que não foram publicados */
+  htmlLista: function(){
+    var hoje = hojeISO();
+    var l = redes.posts.filter(function(p){ return (!redes.filtro || (p.redes || []).indexOf(redes.filtro) >= 0) && (!p.data || p.data >= hoje || redes.estado(p) !== 'publicado'); })
+      .sort(function(a, b){ return ((a.data || '9') + (a.hora || '')).localeCompare((b.data || '9') + (b.hora || '')); });
+    var h = '<table class="cTab prodTab"><tr><th>Post</th><th class="colOnde">De onde</th><th class="colRedes">Redes</th><th>Quando</th><th>Estado</th></tr>';
+    l.forEach(function(p){
+      var est = redes.estado(p), atras = redes.atrasada(p) || (p.data && p.data < hoje && est !== 'publicado');
+      h += '<tr data-rp="abrir" data-id="' + esc(p.id) + '" class="' + (p.id === ui.postId ? 'on' : '') + '"><td>' + esc(p.titulo || 'Post') + '</td><td class="colOnde">' + (deOnde(p) ? htmlDeOnde(p) : '<span class="muted">—</span>') + '</td>' +
+        '<td class="colRedes muted">' + esc((p.redes || []).map(function(r){ return redes.rede(r).nome; }).join(' · ')) + '</td>' +
+        '<td class="' + (atras ? 'bad' : 'muted') + '" style="white-space:nowrap">' + esc(diaCurto(p.data) + (p.hora ? ' ' + p.hora : '')) + '</td>' +
+        '<td><span class="pill">' + esc(redes.atrasada(p) ? 'peça atrasada' : p.data && p.data < hoje && est !== 'publicado' ? 'não publicado' : ESTADO_POST[est].toLowerCase()) + '</span></td></tr>';
+    });
+    h += '</table>';
+    if (!l.length) h += '<div class="muted" style="padding:16px 10px">Nenhum post daqui para frente.</div>';
+    return h;
   },
   /* O post aberto (coluna da direita). */
   htmlPost: function(p){
@@ -1200,6 +1258,7 @@ var redes = {
       '<div class="field" style="flex:1;min-width:120px"><label for="pFormato">Formato</label><select id="pFormato" data-pcampo="formato">' + formatos.map(function(f){ return '<option' + (f === p.formato ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="pData">Dia de postar</label><input id="pData" type="date" data-pcampo="data" value="' + esc(p.data || '') + '" style="color-scheme:dark"></div>' +
       '<div class="field"><label for="pHora">Hora</label><input id="pHora" type="time" data-pcampo="hora" value="' + esc(p.hora || '') + '" style="color-scheme:dark"></div></div>' +
+      '<div class="field"><label for="pDe">De</label><select id="pDe" data-pcampo="de">' + opcoesDe(p.culto, p.evento) + '</select></div>' +
       '<div class="field"><label for="pLegenda">Legenda <button class="btn link small" data-rp="copiar" style="float:right;min-height:0">Copiar legenda</button></label><textarea id="pLegenda" data-pcampo="legenda" style="min-height:110px" placeholder="O texto que vai junto do post.">' + esc(p.legenda || '') + '</textarea></div>' +
       '<div class="field"><label>Quem produz o quê</label>';
     l.sort(function(a, b){ return (a.prazo || '9').localeCompare(b.prazo || '9'); }).forEach(function(d){
@@ -1228,6 +1287,7 @@ var redes = {
     var a = b.dataset.rp, p = redes.post(ui.postId);
     if (a === 'semana') { var d = new Date(redes.semana() + 'T12:00'); d.setDate(d.getDate() + (+b.dataset.d)); ui.semana = iso(d); return renderRedes(); }
     if (a === 'hoje') { ui.semana = null; return renderRedes(); }
+    if (a === 'vista') { ui.redesVista = b.dataset.v; return renderRedes(); }
     if (a === 'filtro') { redes.filtro = b.dataset.r; return renderRedes(); }
     if (a === 'novo') return redes.novo(b.dataset.d || (hojeISO() >= redes.semana() && hojeISO() <= iso(new Date(new Date(redes.semana() + 'T12:00').getTime() + 6 * 864e5)) ? hojeISO() : redes.semana()));
     if (a === 'abrir') { ui.postId = b.dataset.id; ui.tarefaId = null; ui.view = 'item'; return render(); }
@@ -1257,7 +1317,9 @@ var redes = {
   },
   mudar: function(t){
     var p = redes.post(ui.postId); if (!p) return;
-    var c = t.dataset.pcampo; p[c] = c === 'titulo' ? t.value : t.value;
+    var c = t.dataset.pcampo;
+    if (c === 'de') { var v = t.value; p.culto = v.slice(0, 2) === 'c:' ? v.slice(2) : ''; p.evento = v.slice(0, 2) === 'e:' ? v.slice(2) : ''; }
+    else p[c] = t.value;
     clearTimeout(redes.timer);
     redes.timer = setTimeout(function(){ if (!p.titulo.trim()) p.titulo = 'Post'; redes.salvar(p); renderRedes(); renderCultos(); }, c === 'titulo' || c === 'legenda' ? 600 : 0);
   }
@@ -1313,7 +1375,7 @@ function menuDiretor(prox, ant){
   }
   h += '</div><div class="navSec"><span class="navSecT">Equipe</span></div>';
   h += item('data-nav="mes"', 'escala', 'Escala do mês', 0, equipe.aberto === 'mes');
-  h += item('data-pl="quadro"', 'producao', 'Produção', aprovar, !!plano.aberto && plano.aba === 'quadro');
+  h += item('data-pl="producao"', 'producao', 'Produção', aprovar, !!plano.aberto && plano.aba !== 'calendario');
   var semana = iso(new Date(Date.now() + 6 * 864e5)), hojeR = hojeISO();
   var nRedes = redes.posts.filter(function(x){ return x.data >= hojeR && x.data <= semana && redes.estado(x) !== 'publicado'; }).length;
   h += item('data-nav="redes"', 'redes', 'Redes sociais', nRedes, !aberto && !!ui.redes);
@@ -1339,6 +1401,25 @@ function faltamDias(c){
 }
 function postsDoCulto(c){ return redes.posts.filter(function(x){ return x.culto === c.id; }).sort(function(a, b){ return ((a.data || '9') + (a.hora || '')).localeCompare((b.data || '9') + (b.hora || '')); }); }
 function diaCurto(d){ return d ? DIAS[new Date(d + 'T12:00').getDay()] + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7) : 'sem data'; }
+/* De onde vem uma tarefa ou um post (12/12, etapa 4): {cor, nome} do culto/evento; null = avulsa. */
+function deOnde(x){
+  var po = x.post && redes.post(x.post);
+  if (po) { var pai = deOnde({culto: po.culto, evento: po.evento}); return {cor: pai ? pai.cor : '#5A5A5A', nome: 'Post · ' + (po.titulo || 'Post')}; }
+  var ev = x.evento && plano.evento(x.evento); if (ev && !ev.fixo) return {cor: corDe(ev), nome: ev.nome || 'Evento'};
+  var c = x.culto && plano.cultoDe(x.culto);
+  if (c) return {cor: corDe(c), nome: (c.nome || 'Culto') + (c.data ? ' ' + c.data.slice(8, 10) + '/' + c.data.slice(5, 7) : '')};
+  return null;
+}
+function htmlDeOnde(x){ var o = deOnde(x); return o ? '<span class="deOnde"><span class="sq" style="background:' + o.cor + '"></span>' + esc(o.nome) + '</span>' : '<span class="muted">avulsa</span>'; }
+/* opções do campo "De" (culto ou evento) — no post */
+function opcoesDe(culto, evento){
+  var hoje = hojeISO();
+  return '<option value="">— nenhum —</option>' +
+    db.cultos.filter(function(c){ return (c.data && c.data >= hoje) || c.id === culto; }).sort(function(a, b){ return (a.data || '9').localeCompare(b.data || '9'); })
+      .map(function(c){ return '<option value="c:' + c.id + '"' + (c.id === culto ? ' selected' : '') + '>' + esc(c.nome || 'Culto') + (c.data ? ' ' + esc(c.data.slice(8, 10) + '/' + c.data.slice(5, 7)) : '') + '</option>'; }).join('') +
+    plano.eventos.filter(function(e){ return !e.fixo && (!e.fim || e.fim >= hoje || e.id === evento); })
+      .map(function(e){ return '<option value="e:' + e.id + '"' + (e.id === evento ? ' selected' : '') + '>' + esc(e.nome || 'Evento') + '</option>'; }).join('');
+}
 function menuMaisCulto(c, x, y){
   var ops = [{t: 'Conferir antes de publicar', f: function(){ conf.abrir(); }}];
   if (ultima(c)) ops.push({t: 'Copiar para a Projeção', f: copiarParaProjecao});
@@ -2718,7 +2799,7 @@ function tipoPeloTitulo(t){
   return 'Outro';
 }
 var plano = {
-  eventos: [], demandas: [], parar_: [], aberto: null, aba: 'quadro', mes: null,
+  eventos: [], demandas: [], parar_: [], aberto: null, aba: 'producao', vista: 'lista', filtro: '', lado: null, eu: '', mes: null,
   ouvir: function(){
     plano.parar();
     var F = nuvem.m, fs = nuvem.fs, u = nuvem.user.uid;
@@ -2734,7 +2815,7 @@ var plano = {
     }, function(e){ console.warn('demandas', e); plano.erro = true; plano.atualizar(); }));
     redes.ouvir(F, fs, u);
   },
-  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; plano.pronto = false; redes.posts = []; plano.fechar(); },
+  parar: function(){ plano.parar_.forEach(function(f){ try { f(); } catch (e) {} }); plano.parar_ = []; plano.eventos = []; plano.demandas = []; plano.pronto = false; plano.eu = ''; redes.posts = []; plano.fechar(); },
   evento: function(id){ return plano.eventos.find(function(e){ return e.id === id; }) || (nuvem.user && id === 'fixos_' + nuvem.user.uid ? plano.fixos() : null); },
   /* "Arquivos da igreja" (26/11): o que não muda toda semana (abertura, arte da célula, avisos que
    * repetem). É um evento especial (fixo, sem datas) para reaproveitar a página e o "Usar no culto". */
@@ -2788,6 +2869,7 @@ var plano = {
     nuvem.m.deleteDoc(nuvem.m.doc(nuvem.fs, 'demandas', d.id)).catch(function(e){ console.warn(e); });
     if (d.pessoa && equipe.pessoa(d.pessoa)) { var x = {}; x['demandas.' + d.id] = nuvem.m.deleteField(); equipe.mudar(d.pessoa, x); }
     if (ui.tarefaId === d.id) ui.tarefaId = null;
+    if (plano.lado === d.id) plano.lado = null;
     plano.atualizar(); plano.contar();
   },
   novaTarefa: function(campos){
@@ -2900,7 +2982,7 @@ var plano = {
   },
 
   /* ---- detalhe da tarefa (coluna da direita, ou ao lado do quadro) ---- */
-  htmlTarefa: function(d){
+  htmlTarefa: function(d, noPainel){
     var est = plano.estado(d), en = plano.entrega(d), p = equipe.pessoa(d.pessoa), hoje = hojeISO();
     var ev = plano.evento(d.evento), marcos = ev ? (ev.marcos || []).filter(function(m){ return m.data; }) : [];
     var origens = '<option value="">— solta —</option>' +
@@ -2910,7 +2992,7 @@ var plano = {
         .map(function(e){ return '<option value="e:' + e.id + '"' + (e.id === d.evento ? ' selected' : '') + '>Evento · ' + esc(e.nome) + '</option>'; }).join('') +
       redes.posts.filter(function(x){ return (x.data || '') >= hoje || x.id === d.post; }).sort(function(a, b){ return (a.data || '9').localeCompare(b.data || '9'); })
         .map(function(x){ return '<option value="p:' + x.id + '"' + (x.id === d.post ? ' selected' : '') + '>Post · ' + esc(x.titulo || 'Post') + (x.data ? ' ' + esc(x.data.slice(8, 10) + '/' + x.data.slice(5, 7)) : '') + '</option>'; }).join('');
-    var h = '<button class="btn link back" data-voltar="roteiro">‹ Voltar</button>' +
+    var h = (noPainel ? '<div class="row" style="justify-content:flex-end"><button class="btn link small" data-pl="fecharLado" aria-label="Fechar">✕</button></div>' : '<button class="btn link back" data-voltar="roteiro">‹ Voltar</button>') +
       '<div class="row" style="justify-content:space-between"><div class="muted small" style="letter-spacing:.5px">TAREFA</div><span class="estado ' + est + '">' + ESTADO_DEMANDA[est] + '</span></div>' +
       '<div class="field"><label for="tdTitulo">O que precisa ser feito</label><input id="tdTitulo" data-tcampo="titulo" value="' + esc(d.titulo) + '"></div>' +
       '<div class="grade2"><div class="field"><label for="tdPessoa">Responsável</label><select id="tdPessoa" data-tcampo="pessoa"><option value="">— ninguém —</option>' + equipe.pessoas.map(function(x){ return '<option value="' + x.id + '"' + (x.id === d.pessoa ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select></div>' +
@@ -2929,13 +3011,13 @@ var plano = {
     return h;
   },
   mudarTarefa: function(t){
-    var d = plano.demanda(ui.tarefaId), c = t.dataset.tcampo; if (!d) return;
+    var d = plano.demanda(t.closest('#plano') ? plano.lado : ui.tarefaId), c = t.dataset.tcampo; if (!d) return;
     var nv = Object.assign({}, d);
     if (c === 'de') { var v = t.value; nv.evento = v.slice(0, 2) === 'e:' ? v.slice(2) : ''; nv.culto = v.slice(0, 2) === 'c:' ? v.slice(2) : ''; nv.post = v.slice(0, 2) === 'p:' ? v.slice(2) : ''; }
     else nv[c] = c === 'titulo' || c === 'obs' ? t.value.trim() : t.value;
     if (c === 'titulo' && !nv.titulo) { toast('Escreva o que precisa ser feito.'); t.value = d.titulo; return; }
     plano.salvarDemanda(nv, d);
-    if (c === 'de') renderEditor();
+    if (c === 'de') { renderEditor(); plano.desenhar(); }
   },
   abrirTarefa: function(id){
     var d = plano.demanda(id); if (!d) return;
@@ -2948,47 +3030,92 @@ var plano = {
 
   /* ---- painel por cima: quadro de demandas e calendário ---- */
   abrir: function(aba){
+    if (aba === 'quadro') aba = 'producao';
     plano.aba = aba || plano.aba;
     if (!plano.mes) plano.mes = hojeISO().slice(0, 7);
     plano.aberto = true; var el = document.getElementById('plano'); el.style.display = 'flex'; plano.desenhar(); if (nuvem.user) renderCultos();
   },
-  fechar: function(){ var era = plano.aberto; plano.aberto = null; var el = document.getElementById('plano'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } if (era && nuvem.user) renderCultos(); },
+  fechar: function(){ var era = plano.aberto; plano.aberto = null; plano.lado = null; var el = document.getElementById('plano'); if (el) { el.style.display = 'none'; el.innerHTML = ''; } if (era && nuvem.user) renderCultos(); },
+  /* Produção (12/12, etapa 4): Lista | Quadro | Calendário, filtros, tarefa aberta ao lado.
+   * "Cultos e eventos" (título no menu) abre o Calendário geral, sem as abas. */
   desenhar: function(){
     var el = document.getElementById('plano'); if (!el || !plano.aberto) return;
-    var foco = document.activeElement && document.activeElement.id;
-    var h = '<div class="bar"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button><span class="t">' + (plano.aba === 'quadro' ? 'Produção' : 'Calendário') + '</span><div class="abas">' +
-      [['quadro', 'Quadro'], ['calendario', 'Calendário']].map(function(a){
-        return '<button class="' + (plano.aba === a[0] ? 'on' : '') + '" data-pl="aba" data-a="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div></div>';
+    var foco = document.activeElement && document.activeElement.id, rol = el.scrollTop;
+    var prod = plano.aba !== 'calendario', h;
+    if (prod) {
+      h = '<div class="bar" style="border:0;padding-bottom:0"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button></div>' +
+        '<div class="plTopo"><div class="t1">Produção</div><span style="flex:1"></span><button class="btn primary" data-pl="novaTarefa">+ Nova tarefa</button></div>' +
+        '<div class="plAbas">' + [['lista', 'Lista'], ['quadro', 'Quadro'], ['cal', 'Calendário']].map(function(a){
+          return '<button class="' + (plano.vista === a[0] ? 'on' : '') + '" data-pl="vista" data-v="' + a[0] + '">' + a[1] + '</button>'; }).join('') +
+        '<div class="plFil">' + [['', 'Todos'], ['meus', 'Só meus'], ['atrasados', 'Atrasados']].map(function(f){
+          return '<button class="' + (plano.filtro === f[0] ? 'on' : '') + '" data-pl="filtro" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div></div>';
+    } else h = '<div class="bar"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button><span class="t">Calendário</span></div>';
     if (plano.erro) h += '<div class="msg bad" style="padding:12px 16px">Sem permissão: cole as regras novas (firestore.rules) no console do Firebase.</div>';
-    h += plano.aba === 'quadro' ? plano.htmlQuadro() : '<div class="wrap">' + plano.htmlCalendario() + '</div>';
-    el.innerHTML = h;
-    if (foco && document.getElementById(foco)) document.getElementById(foco).focus();
+    var corpo = !prod ? '<div class="wrap">' + plano.htmlCalendario(false) + '</div>' :
+      plano.vista === 'quadro' ? plano.htmlQuadro() : plano.vista === 'cal' ? '<div style="padding:12px 0">' + plano.htmlCalendario(true) + '</div>' : plano.htmlLista();
+    var dl = prod && plano.lado && plano.demanda(plano.lado);
+    if (prod && plano.lado && !dl) plano.lado = null;
+    h += prod ? '<div class="plGrid"><div class="plMain">' + corpo + '</div>' + (dl ? '<aside class="plLado">' + plano.htmlTarefa(dl, true) + '</aside>' : '') + '</div>' : corpo;
+    el.innerHTML = h; el.scrollTop = rol;
+    if (foco && el.querySelector('#' + foco)) el.querySelector('#' + foco).focus();
+  },
+  filtradas: function(){
+    var hoje = hojeISO();
+    return plano.demandas.filter(function(d){
+      if (plano.filtro === 'meus') return !!plano.eu && d.pessoa === plano.eu;
+      if (plano.filtro === 'atrasados') return plano.estado(d) !== 'pronto' && !!d.prazo && d.prazo < hoje;
+      return true;
+    });
+  },
+  /* as aprovadas há mais de 2 semanas saem da Produção (ficam no culto/evento) */
+  recente: function(d){ return plano.estado(d) !== 'pronto' || (d.aprovadoEm || d.estadoEm || d.atualizadoEm || '') >= new Date(Date.now() - 14 * 864e5).toISOString(); },
+  htmlLista: function(){
+    var hoje = hojeISO(), l = plano.filtradas().filter(plano.recente);
+    var grupos = [['para_aprovar', 'Para aprovar'], ['ajustar', 'Ajustar'], ['a_fazer', 'A fazer'], ['fazendo', 'Fazendo'], ['pronto', 'Pronto']];
+    var h = '<table class="cTab prodTab"><tr><th>Tarefa</th><th class="colOnde">De onde</th><th>Responsável</th><th>Prazo</th><th>Estado</th></tr>';
+    grupos.forEach(function(g){
+      var gl = l.filter(function(d){ return plano.estado(d) === g[0]; }).sort(function(a, b){ return (a.prazo || '9').localeCompare(b.prazo || '9'); });
+      if (!gl.length) return;
+      h += '<tr><td colspan="5" class="grp">' + g[1] + ' · ' + gl.length + '</td></tr>';
+      gl.forEach(function(d){
+        var est = g[0], p = equipe.pessoa(d.pessoa), atras = est !== 'pronto' && d.prazo && d.prazo < hoje;
+        h += '<tr data-ptarefa="' + d.id + '" class="' + (est === 'pronto' ? 'feita' : '') + (d.id === plano.lado ? ' on' : '') + '">' +
+          '<td><div class="tcel">' + (est === 'pronto' ? '<span class="chk ok">✓</span>' : '<button class="chk" data-pl="concluir" data-id="' + d.id + '" title="Aprovar"></button>') + '<span class="tt">' + esc(d.titulo) + '</span></div></td>' +
+          '<td class="colOnde">' + htmlDeOnde(d) + '</td>' +
+          '<td>' + (p ? '<span class="resp">' + avatar(p) + '<span class="rn">' + esc((p.nome || '').split(' ')[0]) + '</span></span>' : '<span class="muted">—</span>') + '</td>' +
+          '<td class="' + (atras ? 'bad' : 'muted') + '" style="white-space:nowrap">' + (d.prazo ? esc(diaCurto(d.prazo)) : '—') + '</td>' +
+          '<td>' + (est === 'para_aprovar' ? '<button class="btn small" data-pl="aprovar" data-id="' + d.id + '">Aprovar</button>' : '<span class="pill">' + ESTADO_DEMANDA[est].toLowerCase() + '</span>') + '</td></tr>';
+      });
+    });
+    h += '</table>';
+    if (!l.length) h += '<div class="muted" style="padding:16px 10px">' + (plano.filtro === 'atrasados' ? 'Nada atrasado ✓' : plano.filtro === 'meus' ? 'Nenhuma tarefa sua.' : 'Nenhuma tarefa.') + '</div>';
+    return h;
+  },
+  abrirLado: function(id){
+    plano.lado = id;
+    if (ui.tarefaId) { ui.tarefaId = null; renderEditor(); }
+    plano.desenhar();
+  },
+  escolherEu: function(f){
+    escolherDe('Quem é você na equipe?', equipe.pessoas.map(function(p){
+      return {t: p.nome || 'Sem nome', f: function(){ plano.eu = p.id; conf_perfil({eu: p.id}); if (f) f(); }}; }), 'Cadastre as pessoas em Pessoas.');
   },
   htmlQuadro: function(){
     var hoje = hojeISO(), porCol = {a_fazer: [], fazendo: [], para_aprovar: [], pronto: []};
-    plano.demandas.forEach(function(d){ var e = plano.estado(d); porCol[e === 'ajustar' ? 'a_fazer' : e].push(d); });
-    var limite = new Date(Date.now() - 14 * 864e5).toISOString();
+    var todas = plano.filtradas();
+    todas.forEach(function(d){ var e = plano.estado(d); porCol[e === 'ajustar' ? 'a_fazer' : e].push(d); });
     var nPronto = porCol.pronto.length;
-    porCol.pronto = porCol.pronto.filter(function(d){ return (d.aprovadoEm || d.estadoEm || d.atualizadoEm || '') >= limite; });
+    porCol.pronto = porCol.pronto.filter(plano.recente);
     Object.keys(porCol).forEach(function(k){ porCol[k].sort(function(a, b){ return (a.prazo || '9').localeCompare(b.prazo || '9'); }); });
-    var aprovar = porCol.para_aprovar.length;
-    var hoje2 = hojeISO();
-    var origens = '<option value="">De… (opcional)</option>' +
-      db.cultos.filter(function(c){ return c.data && c.data >= hoje2; }).sort(function(a, b){ return a.data.localeCompare(b.data); }).slice(0, 12)
-        .map(function(c){ return '<option value="c:' + c.id + '">Culto · ' + esc(c.nome || 'Culto') + ' ' + esc(c.data.slice(8, 10) + '/' + c.data.slice(5, 7)) + '</option>'; }).join('') +
-      plano.eventos.filter(function(e){ return !e.fim || e.fim >= hoje2; }).map(function(e){ return '<option value="e:' + e.id + '">Evento · ' + esc(e.nome) + '</option>'; }).join('');
-    var h = '<div class="quadroTopo">' + (aprovar ? '<div class="esperando">Esperando você: <b>' + aprovar + ' para aprovar</b></div>' : '<div class="muted small">Nada esperando a sua aprovação.</div>') +
-      '<form class="addTarefa" data-plform="tarefa" data-tipo="quadro"><input name="tNovo" placeholder="+ Nova tarefa" autocomplete="off" required><select name="tDe" aria-label="De">' + origens + '</select>' +
-      '<select name="tPessoa" aria-label="Responsável"><option value="">Responsável</option>' + equipe.pessoas.map(function(p){ return '<option value="' + p.id + '">' + esc(p.nome) + '</option>'; }).join('') + '</select>' +
-      '<input name="tPrazo" type="date" aria-label="Prazo"><button class="btn primary">Adicionar</button></form></div><div class="quadro">';
+    var h = '<div class="quadro" style="padding:12px 0 16px;max-width:none">';
     COLUNAS.forEach(function(col){
       var l = porCol[col[0]];
       h += '<div class="coluna" data-coluna="' + col[0] + '"><div class="colTopo"><span>' + col[1] + '</span><span class="muted">' + l.length + '</span></div>';
       l.forEach(function(d){
-        var est = plano.estado(d), p = equipe.pessoa(d.pessoa), en = plano.entrega(d), atras = est !== 'pronto' && d.prazo && d.prazo < hoje, org = plano.origem(d);
-        h += '<div class="cartao" draggable="true" data-cartao="' + d.id + '">' +
+        var est = plano.estado(d), p = equipe.pessoa(d.pessoa), en = plano.entrega(d), atras = est !== 'pronto' && d.prazo && d.prazo < hoje, org = deOnde(d);
+        h += '<div class="cartao' + (d.id === plano.lado ? ' on' : '') + '" draggable="true" data-cartao="' + d.id + '">' +
           (est === 'ajustar' ? '<span class="estado ajustar" style="align-self:flex-start">Ajustar</span>' : '') +
-          '<div class="t">' + esc(d.titulo) + '</div>' + (org ? '<div class="org">' + esc(org) + '</div>' : '') +
+          '<div class="t">' + esc(d.titulo) + '</div>' + (org ? '<div class="org"><span class="sq" style="background:' + org.cor + '"></span>' + esc(org.nome) + '</div>' : '') +
           '<div class="pe"><span>' + esc(p ? p.nome.split(' ')[0] : 'Sem responsável') + '</span>' + (d.prazo ? '<span class="' + (atras ? 'bad' : 'muted') + '">' + esc(quando(d.prazo)) + '</span>' : '') + '</div>' +
           (est === 'para_aprovar' ? '<div class="fchips">' + (en && en.url ? '<a class="verEnt" href="' + esc(en.url) + '" target="_blank" rel="noopener">Ver ↗</a>' : '') + '<button class="sim" data-pl="aprovar" data-id="' + d.id + '">Aprovar</button><button data-pl="ajuste" data-id="' + d.id + '">Ajuste</button></div>' : '') +
           (est === 'pronto' && en && en.url ? '<div class="fchips"><button class="usar" data-pl="usarDemanda" data-id="' + d.id + '">▶ Usar no culto</button></div>' : '') + '</div>';
@@ -2996,25 +3123,29 @@ var plano = {
       if (col[0] === 'pronto' && nPronto > l.length) h += '<div class="muted small" style="padding:4px 6px">As aprovadas há mais de 2 semanas ficam guardadas no evento ou culto.</div>';
       h += '</div>';
     });
-    return h + '</div><div class="muted small" style="padding:0 16px 16px;max-width:1300px;width:100%;margin:0 auto">Arraste os cartões entre as colunas. Toque num cartão para abrir.</div>';
+    return h + '</div>';
   },
 
   /* ---- calendário ---- */
-  htmlCalendario: function(){
+  /* soTarefas: o da Produção (prazos com a cor de onde vêm); senão o geral (cultos e eventos com a cor deles) */
+  htmlCalendario: function(soTarefas){
     var ano = +plano.mes.slice(0, 4), m = +plano.mes.slice(5, 7) - 1, primeiro = new Date(ano, m, 1), ini = new Date(ano, m, 1 - primeiro.getDay());
     var hoje = hojeISO(), porDia = {};
     var poe = function(data, html){ (porDia[data] = porDia[data] || []).push(html); };
-    db.cultos.forEach(function(c){ if (c.data) poe(c.data, '<button class="tag culto" data-pl="culto" data-id="' + c.id + '">' + esc((c.hora ? c.hora + ' ' : '') + (c.nome || 'Culto')) + '</button>'); });
-    plano.eventos.forEach(function(ev){
-      if (ev.inicio) {
-        var d = new Date(ev.inicio + 'T12:00'), fim = new Date((ev.fim || ev.inicio) + 'T12:00');
-        for (var k = 0; d <= fim && k < 60; k++, d = new Date(d.getTime() + 864e5)) poe(iso(d), '<button class="tag evento" data-pl="evento" data-id="' + ev.id + '">' + esc(ev.nome) + '</button>');
-      }
-      (ev.marcos || []).forEach(function(mk){ if (mk.data) poe(mk.data, '<button class="tag marco" data-pl="evento" data-id="' + ev.id + '">' + esc(mk.nome) + '</button>'); });
-    });
-    plano.demandas.forEach(function(d){
-      if (!d.prazo) return; var est = plano.estado(d);
-      poe(d.prazo, '<button class="tag prazo' + (est !== 'pronto' && d.prazo < hoje ? ' atrasada' : '') + '" data-pl="tarefa" data-id="' + d.id + '">' + (est === 'pronto' ? '✓ ' : '') + esc(d.titulo) + '</button>');
+    var tag = function(cor, attrs, texto, cheio){ return '<button class="tag" ' + attrs + ' style="background:' + (cheio ? cor + '38' : '#232323') + ';border-left:3px solid ' + cor + '">' + texto + '</button>'; };
+    if (!soTarefas) {
+      db.cultos.forEach(function(c){ if (c.data) poe(c.data, tag(corDe(c), 'data-pl="culto" data-id="' + c.id + '"', esc((c.hora ? c.hora + ' ' : '') + (c.nome || 'Culto')), true)); });
+      plano.eventos.forEach(function(ev){
+        if (ev.fixo) return;
+        if (ev.inicio) {
+          var d = new Date(ev.inicio + 'T12:00'), fim = new Date((ev.fim || ev.inicio) + 'T12:00');
+          for (var k = 0; d <= fim && k < 60; k++, d = new Date(d.getTime() + 864e5)) poe(iso(d), tag(corDe(ev), 'data-pl="evento" data-id="' + ev.id + '"', esc(ev.nome), true));
+        }
+        (ev.marcos || []).forEach(function(mk){ if (mk.data) poe(mk.data, tag(corDe(ev), 'data-pl="evento" data-id="' + ev.id + '"', esc(mk.nome), false)); });
+      });
+    } else plano.filtradas().forEach(function(d){
+      if (!d.prazo) return; var est = plano.estado(d), o = deOnde(d), atr = est !== 'pronto' && d.prazo < hoje;
+      poe(d.prazo, tag(atr ? 'var(--red)' : o ? o.cor : '#8C8C8C', 'data-pl="tarefa" data-id="' + d.id + '"', (est === 'pronto' ? '✓ ' : '') + esc(d.titulo), false));
     });
     var h = '<div class="card full"><div class="row" style="justify-content:space-between;align-items:center"><button class="btn small" data-pl="mes" data-d="-1">‹</button>' +
       '<div style="font-weight:700;font-size:18px">' + MESES[m].charAt(0).toUpperCase() + MESES[m].slice(1) + ' ' + ano + '</div><button class="btn small" data-pl="mes" data-d="1">›</button></div>' +
@@ -3023,7 +3154,7 @@ var plano = {
       var dia = new Date(ini.getTime() + i * 864e5 + 12 * 3600e3), di = iso(dia);
       h += '<div class="dia' + (dia.getMonth() !== m ? ' fora' : '') + (di === hoje ? ' hoje' : '') + '" data-dia="' + di + '"><span class="n">' + dia.getDate() + '</span>' + (porDia[di] || []).join('') + '</div>';
     }
-    h += '</div><div class="muted small" style="margin-top:8px">Cultos em cinza · eventos com borda branca · datas importantes com borda cinza · prazos com borda clara (vermelho = atrasado). Toque num dia vazio para criar algo nele.</div></div>';
+    h += '</div></div>';
     return h;
   },
   menuDia: function(data, x, y){
@@ -3033,7 +3164,7 @@ var plano = {
       {t: 'Nova tarefa com prazo ' + quando(data), f: function(){
         dialogo('Nova tarefa', 'Prazo ' + esc(quando(data)) + '<input id="ntTexto" placeholder="O que precisa ser feito" style="width:100%;margin-top:8px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:8px;color:var(--text)">', 'Criar', function(){});
         var inp = document.getElementById('ntTexto'), ok = inp.closest('.dialog').querySelector('[data-ok]'); inp.focus();
-        ok.onclick = function(){ var tt = inp.value.trim(); if (!tt) return; inp.closest('.dialogBg').remove(); plano.novaTarefa({titulo: tt, prazo: data}); };
+        ok.onclick = function(){ var tt = inp.value.trim(); if (!tt) return; inp.closest('.dialogBg').remove(); var nd = plano.novaTarefa({titulo: tt, prazo: data}); if (plano.aberto && plano.aba !== 'calendario') plano.abrirLado(nd.id); };
       }}
     ]);
   },
@@ -3076,7 +3207,8 @@ var plano = {
   clique: function(t){
     var b = t.closest('[data-pl]');
     if (!b) {
-      var ct = t.closest('[data-cartao]'); if (ct && !t.closest('a')) { plano.abrirTarefa(ct.dataset.cartao); return true; }
+      var ct = t.closest('[data-cartao]'); if (ct && !t.closest('a')) { plano.abrirLado(ct.dataset.cartao); return true; }
+      var pt = t.closest('[data-ptarefa]'); if (pt) { plano.abrirLado(pt.dataset.ptarefa); return true; }
       var tf = t.closest('[data-tarefa]'); if (tf) { ui.tarefaId = tf.dataset.tarefa; ui.itemId = null; ui.view = 'item'; render(); return true; }
       var dia = t.closest('[data-dia]'); if (dia && plano.aberto) { var r = t.getBoundingClientRect ? t.getBoundingClientRect() : {left: 0, bottom: 0}; plano.menuDia(dia.dataset.dia, Math.min(r.left, innerWidth - 260), r.top + 20); return true; }
       return false;
@@ -3084,17 +3216,23 @@ var plano = {
     var a = b.dataset.pl, ev = plano.evento(ui.eventoId), dd = b.dataset.id && plano.demanda(b.dataset.id);
     if (a === 'fechar') plano.fechar();
     else if (a === 'aba') { plano.aba = b.dataset.a; plano.desenhar(); }
+    else if (a === 'vista') { plano.vista = b.dataset.v; plano.desenhar(); }
+    else if (a === 'filtro') { var fv = b.dataset.f; if (fv === 'meus' && !plano.eu) plano.escolherEu(function(){ plano.filtro = 'meus'; plano.desenhar(); }); else { plano.filtro = fv; plano.desenhar(); } }
+    else if (a === 'producao') plano.abrir('producao');
+    else if (a === 'novaTarefa') { var nt = plano.novaTarefa({titulo: 'Nova tarefa'}); plano.abrirLado(nt.id); var ti = document.querySelector('#plano #tdTitulo'); if (ti) { ti.focus(); ti.select(); } }
+    else if (a === 'fecharLado') { plano.lado = null; plano.desenhar(); }
+    else if (a === 'concluir' && dd) plano.aprovar(dd);
     else if (a === 'mes') { var d = new Date(+plano.mes.slice(0, 4), +plano.mes.slice(5, 7) - 1 + (+b.dataset.d), 1); plano.mes = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); plano.desenhar(); }
     else if (a === 'culto') { plano.fechar(); ui.redes = false; ui.cultoId = b.dataset.id; ui.eventoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; render(); }
     else if (a === 'evento') { plano.fechar(); ui.redes = false; ui.eventoId = b.dataset.id; ui.cultoId = null; ui.itemId = null; ui.tarefaId = null; ui.view = 'roteiro'; render(); }
-    else if (a === 'tarefa') plano.abrirTarefa(b.dataset.id);
+    else if (a === 'tarefa') { if (plano.aberto && plano.aba !== 'calendario') plano.abrirLado(b.dataset.id); else plano.abrirTarefa(b.dataset.id); }
     else if (a === 'calendario') plano.abrir('calendario');
     else if (a === 'quadro') plano.abrir('quadro');
     else if (a === 'novo') {
       var r = b.getBoundingClientRect();
       menu(r.left, r.bottom + 6, modelos.opcoes(true));
     }
-    else if (a === 'prazoAntes') { var td = plano.demanda(ui.tarefaId); if (td) { plano.salvarDemanda(Object.assign({}, td, {prazo: iso(new Date(new Date(b.dataset.data + 'T12:00').getTime() - 3 * 864e5))}), td); renderEditor(); } }
+    else if (a === 'prazoAntes') { var td = plano.demanda(b.closest('#plano') ? plano.lado : ui.tarefaId); if (td) { plano.salvarDemanda(Object.assign({}, td, {prazo: iso(new Date(new Date(b.dataset.data + 'T12:00').getTime() - 3 * 864e5))}), td); renderEditor(); plano.desenhar(); } }
     else if (a === 'apagarDemanda' && dd) dialogo('Apagar a tarefa?', esc(dd.titulo), 'Apagar', function(){ plano.apagarDemanda(dd); if (ui.view === 'item') ui.view = 'roteiro'; render(); });
     else if (a === 'avisarDemanda' && dd) plano.avisar(dd);
     else if (a === 'aprovar' && dd) plano.aprovar(dd);
@@ -3483,7 +3621,7 @@ document.addEventListener('click', function(e){
   if (t.id === 'btnEquipe') return equipe.abrir('equipe');
   if (t.id === 'btnMais') { var rb = t.getBoundingClientRect(); return relatos.menu(rb.left, rb.bottom + 6); }
   if (relatos.clique(t)) return;
-  if (t.closest('#btnPlano')) return plano.abrir('quadro');
+  if (t.closest('#btnPlano')) return plano.abrir('producao');
   if (plano.clique(t)) return;
   if (equipe.clique(t)) return;
   var bm = t.closest('[data-musica]'); if (bm) return banco.escolher(bm.dataset.musica);
@@ -3504,8 +3642,9 @@ document.addEventListener('click', function(e){
 document.addEventListener('keydown', function(e){ if (e.key === 'Escape') fecharMenu(); });
 
 document.addEventListener('contextmenu', function(e){
-  var li = e.target.closest('[data-item]'), cb = e.target.closest('[data-culto]');
-  if (li) { e.preventDefault(); menuItem(li.dataset.item, e.clientX, e.clientY); }
+  var li = e.target.closest('[data-item]'), cb = e.target.closest('[data-culto]'), fm = e.target.closest('[data-pl="filtro"][data-f="meus"]');
+  if (fm) { e.preventDefault(); menu(e.clientX, e.clientY, [{t: 'Quem é você', f: function(){ plano.escolherEu(function(){ plano.filtro = 'meus'; plano.desenhar(); }); }}]); }
+  else if (li) { e.preventDefault(); menuItem(li.dataset.item, e.clientX, e.clientY); }
   else if (cb) { e.preventDefault(); menuCulto(cb.dataset.culto, e.clientX, e.clientY); }
   else if (nuvem.user && e.target.closest('#cultos [data-evento]')) {
     var ev = plano.evento(e.target.closest('[data-evento]').dataset.evento);
