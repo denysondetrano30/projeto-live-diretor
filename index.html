@@ -215,8 +215,8 @@ button.navSecT:hover{color:var(--text)}
 .plMain{flex:1;min-width:0;padding:6px 16px 24px}
 .plLado{width:360px;flex:none;border-left:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;max-height:100vh;overflow:auto;background:var(--bg);align-self:stretch}
 .prodTab td.grp{color:#c8c8c8;font-weight:600;padding:18px 10px 6px;font-size:13px}
-.prodTab tr[data-ptarefa],.prodTab tr[data-rp]{cursor:pointer}
-.prodTab tr[data-ptarefa]:hover td,.prodTab tr[data-rp]:hover td{background:var(--panel)}
+.prodTab tr[data-ptarefa],.prodTab tr[data-rp],.prodTab tr[data-pl]{cursor:pointer}
+.prodTab tr[data-ptarefa]:hover td,.prodTab tr[data-rp]:hover td,.prodTab tr[data-pl]:hover td{background:var(--panel)}
 .prodTab tr.on td{background:var(--panel2)}
 .prodTab .feita .tt{color:var(--muted)}
 .prodTab .resp{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
@@ -1170,7 +1170,7 @@ var redes = {
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       redes.posts = l; redes.redesenhar();
     }, function(e){ console.warn('posts', e); redes.semPermissao = /permission/i.test(String(e && e.code || e)); redes.redesenhar(); }));
-    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; plano.eu = x.eu || ''; redes.redesenhar(); }).catch(function(){});
+    F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){ var x = d.exists() ? d.data() : {}; redes.extras = Array.isArray(x.redesExtras) ? x.redesExtras : []; plano.eu = x.eu || ''; caixa.vista = x.caixaVista || ''; redes.redesenhar(); }).catch(function(){});
   },
   redesenhar: function(){
     if (!nuvem.user) return;
@@ -1338,6 +1338,61 @@ function pedirTexto(titulo, ajuda, f){
   bg.addEventListener('click', function(e){ if (e.target === bg) bg.remove(); });
   campo.focus();
 }
+/* Caixa de entrada (12/12, etapa 5): o que a equipe fez nos últimos 14 dias — respostas da escala, trocas,
+ * entregas. Novas = depois da última vez que abriu (perfis/<uid>.caixaVista). */
+var caixa = {
+  vista: '', antes: '',
+  itens: function(){
+    var l = [], desde = new Date(Date.now() - 14 * 864e5).toISOString(), hoje = hojeISO();
+    var pn = function(n){ return (n || '').split(' ')[0] || 'Alguém'; }, dm = function(d){ return d ? ' ' + d.slice(8, 10) + '/' + d.slice(5, 7) : ''; };
+    equipe.pessoas.forEach(function(p){
+      Object.keys(p.respostas || {}).forEach(function(k){
+        var r = p.respostas[k], e = (p.escalas || {})[k], txt = r && {confirmado: 'confirmou', recusado: 'não pode'}[r.estado];
+        if (!txt || !e || !r.em || r.em < desde || (e.data || '') < hoje) return;
+        l.push({em: r.em, quem: p, texto: pn(p.nome) + ' ' + txt + ' · ' + (e.funcao || ''), sub: (e.culto || 'Culto') + dm(e.data) + (r.motivo ? ' · ' + r.motivo : ''), acao: 'escala', d: e.cultoId, urg: r.estado === 'recusado'});
+      });
+      Object.keys(p.entregas || {}).forEach(function(id){
+        var en = p.entregas[id], d = plano.demanda(id), txt = en && {para_aprovar: 'mandou para aprovar', fazendo: 'começou'}[en.estado];
+        if (!txt || !d || !en.em || en.em < desde) return;
+        l.push({em: en.em, quem: p, texto: pn(p.nome) + ' ' + txt + ': ' + d.titulo, sub: plano.origem(d), acao: 'tarefa', d: id});
+      });
+    });
+    equipe.trocas.forEach(function(t){
+      var em = t.aceitoEm || t.criadoEm; if (t.cancelada || !em || em < desde) return;
+      l.push({em: em, quem: equipe.pessoa(t.para || t.de), texto: t.para ? pn(t.paraNome) + ' assumiu a vaga de ' + pn(t.deNome) + ' · ' + t.funcao : pn(t.deNome) + ' pediu troca · ' + t.funcao,
+        sub: (t.culto || 'Culto') + dm(t.data), acao: 'escala', d: t.cultoId, urg: !t.para});
+    });
+    return l.sort(function(a, b){ return b.em.localeCompare(a.em); });
+  },
+  naoLidas: function(){ return caixa.itens().filter(function(x){ return x.em > caixa.vista; }).length; },
+  abrir: function(){
+    caixa.antes = caixa.vista; caixa.vista = new Date().toISOString();
+    conf_perfil({caixaVista: caixa.vista});
+    plano.abrir('caixa');
+  },
+  html: function(){
+    var l = caixa.itens();
+    if (!l.length) return '<div class="muted" style="padding:16px 10px">Nada novo.</div>';
+    return '<table class="cTab prodTab">' + l.map(function(x, i){
+      var novo = x.em > caixa.antes;
+      return '<tr data-pl="cx" data-k="' + i + '" data-a="' + x.acao + '" data-d="' + esc(x.d || '') + '"' + (x.acao === 'tarefa' && x.d === plano.lado ? ' class="on"' : '') + '>' +
+        '<td style="width:34px">' + (avatar(x.quem) || '') + '</td><td><div' + (novo ? ' style="font-weight:600"' : '') + (x.urg ? ' class="bad"' : '') + '>' + esc(x.texto) + '</div>' +
+        (x.sub ? '<div class="muted small">' + esc(x.sub) + '</div>' : '') + '</td>' +
+        '<td class="muted small" style="white-space:nowrap;text-align:right">' + (novo ? '<span class="dot" style="background:#fff;margin-right:8px"></span>' : '') + esc(caixa.quando(x.em)) + '</td></tr>';
+    }).join('') + '</table>';
+  },
+  quando: function(em){
+    var d = new Date(em), hoje = hojeISO(), dia = iso(d);
+    return dia === hoje ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : diaCurto(dia);
+  },
+  ir: function(b){
+    var a = b.dataset.a, d = b.dataset.d;
+    if (a === 'tarefa') return plano.abrirLado(d);
+    var c = plano.cultoDe(d); plano.fechar();
+    if (c) { ui.redes = false; ui.cultoId = c.id; ui.eventoId = null; ui.itemId = null; irAba(c, 'esc'); }
+    else { equipe.mes = equipe.mes || equipe.mesInicial(); equipe.abrir('mes'); }
+  }
+};
 function renderRedes(){ if (!ui.redes) return; document.getElementById('roteiro').innerHTML = redes.html(); }
 
 /* Menu do Diretor (decidido 26/11): tudo num lugar só, sempre igual — Início, Cultos e eventos (com
@@ -1348,6 +1403,8 @@ var MENU_IC = {
   redes: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="3.8"/><path d="M16.8 7.2h.01"/></svg>',
   producao: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>',
   equipe: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.5 2.7 1.9 3 4.4"/></svg>',
+  minhas: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  caixa: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5 6 5h12l2.5 8.5v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 13.5H9l1 2h4l1-2h5.5"/></svg>',
   escala: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/></svg>',
   arquivos: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'
 };
@@ -1366,6 +1423,8 @@ function menuDiretor(prox, ant){
   };
   var h = '<div class="navLogo brand" title="Início"><span class="nome">un<i></i></span></div>';
   h += item('data-ini="home"', 'inicio', 'Início', nf, !aberto && emInicio());
+  h += item('data-pl="minhas"', 'minhas', 'Minhas tarefas', plano.eu ? plano.demandas.filter(function(d){ return d.pessoa === plano.eu && plano.estado(d) !== 'pronto'; }).length : 0, !!plano.aberto && plano.aba === 'minhas');
+  h += item('data-pl="caixa"', 'caixa', 'Caixa de entrada', caixa.naoLidas(), !!plano.aberto && plano.aba === 'caixa');
   h += '<div class="navSec"><button class="navSecT" data-pl="calendario" title="Calendário">Cultos e eventos</button><button class="navSecMais" data-pl="novo" aria-label="Novo culto ou evento">+</button></div><div class="navLista">';
   prox.slice(0, 8).forEach(function(k){ h += linha(k); });
   if (!prox.length) h += '<div class="muted small" style="padding:4px 10px">Nada marcado.</div>';
@@ -1375,7 +1434,7 @@ function menuDiretor(prox, ant){
   }
   h += '</div><div class="navSec"><span class="navSecT">Equipe</span></div>';
   h += item('data-nav="mes"', 'escala', 'Escala do mês', 0, equipe.aberto === 'mes');
-  h += item('data-pl="producao"', 'producao', 'Produção', aprovar, !!plano.aberto && plano.aba !== 'calendario');
+  h += item('data-pl="producao"', 'producao', 'Produção', aprovar, !!plano.aberto && plano.aba === 'producao');
   var semana = iso(new Date(Date.now() + 6 * 864e5)), hojeR = hojeISO();
   var nRedes = redes.posts.filter(function(x){ return x.data >= hojeR && x.data <= semana && redes.estado(x) !== 'publicado'; }).length;
   h += item('data-nav="redes"', 'redes', 'Redes sociais', nRedes, !aberto && !!ui.redes);
@@ -3041,7 +3100,16 @@ var plano = {
   desenhar: function(){
     var el = document.getElementById('plano'); if (!el || !plano.aberto) return;
     var foco = document.activeElement && document.activeElement.id, rol = el.scrollTop;
-    var prod = plano.aba !== 'calendario', h;
+    var prod = plano.aba === 'producao', h;
+    if (plano.aba === 'minhas' || plano.aba === 'caixa') {
+      h = '<div class="bar" style="border:0;padding-bottom:0"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button></div>' +
+        '<div class="plTopo"><div class="t1">' + (plano.aba === 'minhas' ? 'Minhas tarefas' : 'Caixa de entrada') + '</div></div><div class="plAbas"></div>';
+      var dm = plano.lado && plano.demanda(plano.lado); if (plano.lado && !dm) plano.lado = null;
+      var cp = plano.aba === 'caixa' ? caixa.html() : !plano.eu ? '<div style="padding:16px 10px"><button class="btn" data-pl="quemSou">Quem é você na equipe?</button></div>' : plano.htmlLista(true);
+      el.innerHTML = h + '<div class="plGrid"><div class="plMain">' + cp + '</div>' + (dm ? '<aside class="plLado">' + plano.htmlTarefa(dm, true) + '</aside>' : '') + '</div>';
+      el.scrollTop = rol; if (foco && el.querySelector('#' + foco)) el.querySelector('#' + foco).focus();
+      return;
+    }
     if (prod) {
       h = '<div class="bar" style="border:0;padding-bottom:0"><button class="btn link voltarMenu" data-pl="fechar">‹ Voltar</button></div>' +
         '<div class="plTopo"><div class="t1">Produção</div><span style="flex:1"></span><button class="btn primary" data-pl="novaTarefa">+ Nova tarefa</button></div>' +
@@ -3069,8 +3137,8 @@ var plano = {
   },
   /* as aprovadas há mais de 2 semanas saem da Produção (ficam no culto/evento) */
   recente: function(d){ return plano.estado(d) !== 'pronto' || (d.aprovadoEm || d.estadoEm || d.atualizadoEm || '') >= new Date(Date.now() - 14 * 864e5).toISOString(); },
-  htmlLista: function(){
-    var hoje = hojeISO(), l = plano.filtradas().filter(plano.recente);
+  htmlLista: function(soMinhas){
+    var hoje = hojeISO(), l = (soMinhas ? plano.demandas.filter(function(d){ return d.pessoa === plano.eu; }) : plano.filtradas()).filter(plano.recente);
     var grupos = [['para_aprovar', 'Para aprovar'], ['ajustar', 'Ajustar'], ['a_fazer', 'A fazer'], ['fazendo', 'Fazendo'], ['pronto', 'Pronto']];
     var h = '<table class="cTab prodTab"><tr><th>Tarefa</th><th class="colOnde">De onde</th><th>Responsável</th><th>Prazo</th><th>Estado</th></tr>';
     grupos.forEach(function(g){
@@ -3088,7 +3156,7 @@ var plano = {
       });
     });
     h += '</table>';
-    if (!l.length) h += '<div class="muted" style="padding:16px 10px">' + (plano.filtro === 'atrasados' ? 'Nada atrasado ✓' : plano.filtro === 'meus' ? 'Nenhuma tarefa sua.' : 'Nenhuma tarefa.') + '</div>';
+    if (!l.length) h += '<div class="muted" style="padding:16px 10px">' + (soMinhas ? 'Nenhuma tarefa sua ✓' : plano.filtro === 'atrasados' ? 'Nada atrasado ✓' : plano.filtro === 'meus' ? 'Nenhuma tarefa sua.' : 'Nenhuma tarefa.') + '</div>';
     return h;
   },
   abrirLado: function(id){
@@ -3098,7 +3166,7 @@ var plano = {
   },
   escolherEu: function(f){
     escolherDe('Quem é você na equipe?', equipe.pessoas.map(function(p){
-      return {t: p.nome || 'Sem nome', f: function(){ plano.eu = p.id; conf_perfil({eu: p.id}); if (f) f(); }}; }), 'Cadastre as pessoas em Pessoas.');
+      return {t: p.nome || 'Sem nome', f: function(){ plano.eu = p.id; conf_perfil({eu: p.id}); if (f) f(); renderCultos(); }}; }), 'Cadastre as pessoas em Pessoas.');
   },
   htmlQuadro: function(){
     var hoje = hojeISO(), porCol = {a_fazer: [], fazendo: [], para_aprovar: [], pronto: []};
@@ -3219,6 +3287,10 @@ var plano = {
     else if (a === 'vista') { plano.vista = b.dataset.v; plano.desenhar(); }
     else if (a === 'filtro') { var fv = b.dataset.f; if (fv === 'meus' && !plano.eu) plano.escolherEu(function(){ plano.filtro = 'meus'; plano.desenhar(); }); else { plano.filtro = fv; plano.desenhar(); } }
     else if (a === 'producao') plano.abrir('producao');
+    else if (a === 'minhas') { plano.lado = null; plano.abrir('minhas'); }
+    else if (a === 'caixa') { plano.lado = null; caixa.abrir(); }
+    else if (a === 'quemSou') plano.escolherEu(function(){ plano.desenhar(); renderCultos(); });
+    else if (a === 'cx') caixa.ir(b);
     else if (a === 'novaTarefa') { var nt = plano.novaTarefa({titulo: 'Nova tarefa'}); plano.abrirLado(nt.id); var ti = document.querySelector('#plano #tdTitulo'); if (ti) { ti.focus(); ti.select(); } }
     else if (a === 'fecharLado') { plano.lado = null; plano.desenhar(); }
     else if (a === 'concluir' && dd) plano.aprovar(dd);
