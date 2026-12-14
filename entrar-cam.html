@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>somun cam · entrar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400;600;800&display=swap" rel="stylesheet">
+<style>
+  /* somun cam (14/12): o app abre esta página para entrar com o Google. Só entra quem está na equipe
+     (documento equipe/<código> com o uid da conta). No fim volta ao app por somuncam://entrou. */
+  :root{--bg:#141414;--p1:#1C1C1C;--p2:#232323;--l1:#2A2A2A;--l2:#3A3A3A;--t:#F2F2F2;--g1:#8C8C8C;--g2:#A8A8A8;--red:#E5483B}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--t);font:400 16px/1.4 Outfit,system-ui,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px 24px;text-align:center}
+  .ic{width:96px;height:96px;border-radius:22px;background:#232323;border:1px solid var(--l2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:30px;letter-spacing:-.5px}
+  .ic i,.logo i{font-style:normal;color:var(--red)}
+  .logo{font-size:30px;letter-spacing:-.5px}.logo b{font-weight:800}.logo span{font-weight:200}
+  .sub{color:var(--g2);margin-top:-10px}
+  button,.op{font:600 16px Outfit,system-ui,sans-serif;border-radius:12px;min-height:48px;padding:0 20px;cursor:pointer;width:100%;max-width:320px}
+  .prim{background:#fff;color:#141414;border:0;display:flex;align-items:center;justify-content:center;gap:10px}
+  .sec{background:transparent;color:var(--t);border:1px solid var(--l2)}
+  .op{background:var(--p2);color:var(--t);border:1px solid var(--l2);display:flex;align-items:center;justify-content:center}
+  .nota{color:var(--g1);font-size:14px;max-width:320px}
+  .erro{color:var(--red)}
+  .col{display:flex;flex-direction:column;gap:10px;width:100%;align-items:center}
+</style>
+<script src="firebase-config.js"></script>
+</head>
+<body>
+<main id="m">
+  <div class="ic">cam<i>.</i></div>
+  <div class="logo"><span>som</span><b>un</b> cam</div>
+  <div class="sub">para a equipe de câmeras</div>
+  <div class="col" id="acoes"><div class="nota">Carregando…</div></div>
+</main>
+<script type="module">
+const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>';
+const acoes = document.getElementById('acoes');
+const params = new URLSearchParams(location.search);
+/* "s" é o código que o app criou para esta entrada; volta igual (o app confere). */
+const estado = /^[A-Za-z0-9_-]{8,64}$/.test(params.get('s') || '') ? params.get('s') : '';
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+function tela(html){ acoes.innerHTML = html; }
+function erro(t){ tela('<div class="nota erro">' + esc(t) + '</div>' + botaoEntrar()); }
+function botaoEntrar(){ return '<button class="prim" data-a="entrar">' + G + 'Entrar com Google</button><div class="nota">Só entra quem está na equipe da igreja.</div>'; }
+
+const cfg = window.PL_FIREBASE;
+if (!estado) {
+  tela('<div class="nota">Abra pelo app somun cam.</div>');
+} else if (!cfg || !cfg.apiKey) {
+  tela('<div class="nota erro">Sem configuração.</div>');
+} else {
+  const [A, F, Au] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js'), import(SDK + 'firebase-auth.js')]);
+  const app = A.initializeApp(cfg);
+  const auth = Au.getAuth(app), fs = F.getFirestore(app);
+  let user = null, equipes = [];
+
+  const voltar = (eq) => {
+    const q = new URLSearchParams({s: estado, t: user.refreshToken, e: eq.id, n: eq.nome || user.displayName || '', f: user.photoURL || '', m: user.email || ''});
+    tela('<div class="nota">Voltando para o app…</div>');
+    location.href = 'somuncam://entrou?' + q.toString();
+  };
+
+  const conferir = async () => {
+    tela('<div class="nota">Conferindo a equipe…</div>');
+    try {
+      const snap = await F.getDocs(F.query(F.collection(fs, 'equipe'), F.where('uid', '==', user.uid)));
+      equipes = []; snap.forEach(d => { const x = d.data(); x.id = d.id; equipes.push(x); });
+    } catch (e) { console.warn(e); return erro(/network|unavailable/.test(String(e && e.code)) ? 'Sem internet.' : 'Não deu para conferir a equipe.'); }
+    if (!equipes.length) {
+      return tela('<div class="nota erro">Esta conta não está na equipe. Peça um convite.</div><div class="nota">' + esc(user.email) + '</div><button class="sec" data-a="outra">Usar outra conta</button>');
+    }
+    if (equipes.length === 1) return voltar(equipes[0]);
+    tela('<div class="nota">Qual igreja?</div>' + equipes.map((x, i) => '<button class="op" data-a="eq" data-i="' + i + '">' + esc(x.nome || x.id) + (x.igreja ? ' · ' + esc(x.igreja) : '') + '</button>').join(''));
+  };
+
+  const entrar = async () => {
+    const prov = new Au.GoogleAuthProvider(); prov.setCustomParameters({prompt: 'select_account'});
+    try { await Au.signInWithPopup(auth, prov); }
+    catch (e) {
+      const c = String(e && e.code || '');
+      if (/popup-blocked|operation-not-supported/.test(c)) return Au.signInWithRedirect(auth, prov);
+      if (/popup-closed|cancelled-popup/.test(c)) return;
+      erro(/network/.test(c) ? 'Sem internet.' : 'Não deu para entrar (' + c + ').');
+    }
+  };
+
+  acoes.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'entrar') return entrar();
+    if (a === 'continuar') return conferir();
+    if (a === 'outra') { await Au.signOut(auth); return entrar(); }
+    if (a === 'eq') return voltar(equipes[+b.dataset.i]);
+  });
+
+  let primeira = true;
+  Au.onAuthStateChanged(auth, u => {
+    const google = u && (u.providerData || []).some(p => p.providerId === 'google.com');
+    user = google ? u : null;
+    if (!user) { primeira = false; return tela(botaoEntrar()); }
+    /* Já estava com uma conta aberta neste navegador: pergunta antes de usar. */
+    if (primeira) {
+      primeira = false;
+      return tela('<button class="prim" data-a="continuar">Continuar como ' + esc(user.displayName || user.email) + '</button><button class="sec" data-a="outra">Usar outra conta</button>');
+    }
+    conferir();
+  });
+}
+</script>
+</body>
+</html>
