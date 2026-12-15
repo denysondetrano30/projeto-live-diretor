@@ -61,8 +61,10 @@ if (!estado) {
 
   const voltar = (eq) => {
     const q = new URLSearchParams({s: estado, t: user.refreshToken, e: eq.id, n: eq.nome || user.displayName || '', f: user.photoURL || '', m: user.email || ''});
-    tela('<div class="nota">Voltando para o app…</div>');
-    location.href = 'somuncam://entrou?' + q.toString();
+    const url = 'somuncam://entrou?' + q.toString();
+    /* No Android o navegador pode não abrir o app sozinho (sem toque): fica o botão. */
+    tela('<div class="nota">Voltando para o app…</div><a class="op prim" style="text-decoration:none" href="' + esc(url) + '">Voltar para o app</a>');
+    location.href = url;
   };
 
   const conferir = async () => {
