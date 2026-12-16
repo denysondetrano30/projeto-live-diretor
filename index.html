@@ -481,12 +481,13 @@ button.navSecT:hover{color:var(--text)}
   </header>
   <div id="login" style="display:none;flex:1;align-items:center;justify-content:center;padding:20px">
     <form id="loginForm" class="dialog" style="max-width:360px">
-      <div style="font-weight:700;font-size:18px">Entrar</div>
+      <div style="font-weight:700;font-size:18px" id="lTitulo">Entrar</div>
       <div class="muted small">Conta do somun da sua igreja.</div>
       <div class="field"><label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="username" required></div>
       <div class="field"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password" required></div>
       <div class="msg bad" id="lErro"></div>
-      <button class="btn primary" type="submit" style="min-height:44px">Entrar</button>
+      <button class="btn primary" type="submit" id="lBotao" style="min-height:44px">Entrar</button>
+      <button class="btn" type="button" id="lTroca" style="min-height:40px">Criar conta</button>
       <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px;display:flex;flex-direction:column;gap:8px">
         <div class="muted small">Sou da equipe de mídia</div>
         <a class="btn" href="?equipe=1" style="min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--text)"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>Entrar com Google</a>
@@ -653,11 +654,24 @@ function iniciarNuvem(cfg){
     document.getElementById('loginForm').addEventListener('submit', function(e){
       e.preventDefault();
       var erro = document.getElementById('lErro'); erro.textContent = '';
-      A.signInWithEmailAndPassword(nuvem.auth, document.getElementById('lEmail').value.trim(), document.getElementById('lSenha').value).catch(function(err){
+      var em = document.getElementById('lEmail').value.trim(), se = document.getElementById('lSenha').value;
+      /* beta 16/12: cada igreja cria a própria conta (antes só pelo console do Firebase) */
+      (criando ? A.createUserWithEmailAndPassword(nuvem.auth, em, se) : A.signInWithEmailAndPassword(nuvem.auth, em, se)).catch(function(err){
         var c = String(err && err.code || '');
-        erro.textContent = /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? 'E-mail ou senha errados.' :
+        erro.textContent = /email-already-in-use/.test(c) ? 'Este e-mail já tem conta. Use Entrar.' :
+          /weak-password/.test(c) ? 'Senha com pelo menos 6 caracteres.' :
+          /operation-not-allowed|admin-restricted/.test(c) ? 'Criar conta está desligado no Firebase.' : /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c) ? 'E-mail ou senha errados.' :
           /network/.test(c) ? 'Sem internet agora.' : /too-many/.test(c) ? 'Muitas tentativas. Espere um pouco e tente de novo.' : 'Não deu para entrar (' + c + ').';
       });
+    });
+    var criando = false;
+    document.getElementById('lTroca').addEventListener('click', function(){
+      criando = !criando;
+      document.getElementById('lTitulo').textContent = criando ? 'Criar conta' : 'Entrar';
+      document.getElementById('lBotao').textContent = criando ? 'Criar conta' : 'Entrar';
+      document.getElementById('lTroca').textContent = criando ? 'Já tenho conta' : 'Criar conta';
+      document.getElementById('lSenha').setAttribute('autocomplete', criando ? 'new-password' : 'current-password');
+      document.getElementById('lErro').textContent = '';
     });
     document.getElementById('sair').addEventListener('click', function(){ A.signOut(nuvem.auth); });
     A.onAuthStateChanged(nuvem.auth, function(user){

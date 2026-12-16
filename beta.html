@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>somun · teste</title>
+<link rel="icon" href="cam/icone-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400;600;800&display=swap" rel="stylesheet">
+<!-- somun (16/12): página do teste beta com os amigos dela. Baixar, primeiros passos, o que testar e o
+     formulário de retorno (grava em Firestore › relatos com app "beta"; aparece no somun hub). -->
+<style>
+  :root{--bg:#141414;--p:#1C1C1C;--p2:#232323;--l:#2A2A2A;--l2:#3A3A3A;--t:#F2F2F2;--m:#A8A8A8;--m2:#8C8C8C;--r:#E5483B}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--t);font:400 16px/1.5 Outfit,system-ui,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:40px 20px 80px}
+  .logo{font-size:44px;line-height:1;letter-spacing:-.5px}.logo .a{font-weight:200}.logo .b{font-weight:800}.logo i{color:var(--r);font-style:normal;font-weight:800}
+  .slogan{color:var(--m);margin:8px 0 0}
+  h2{font-size:20px;font-weight:600;margin:44px 0 12px}
+  p{margin:0 0 10px;color:var(--m)}
+  .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
+  .card{background:var(--p);border:1px solid var(--l);border-radius:12px;padding:16px}
+  .card b{display:block;font-weight:600;margin-bottom:8px}
+  .card a{display:block;color:var(--t);text-decoration:none;background:var(--p2);border:1px solid var(--l2);border-radius:8px;padding:9px 12px;margin-top:6px;font-size:15px}
+  .card a:hover{border-color:var(--m)}
+  .card a.pri{background:#fff;color:#141414;border-color:#fff;font-weight:600}
+  .card small{display:block;color:var(--m2);font-size:13px;margin-top:8px}
+  ol{margin:0;padding-left:22px;color:var(--t)}ol li{margin:6px 0}ol li span{color:var(--m)}
+  ul.t{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+  ul.t li{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:10px 14px}
+  form{display:flex;flex-direction:column;gap:14px}
+  label{display:block;font-weight:600;margin-bottom:6px}
+  input,textarea,select{width:100%;background:var(--p);border:1px solid var(--l2);border-radius:8px;color:var(--t);font:inherit;padding:10px 12px}
+  textarea{min-height:96px;resize:vertical}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--m)}
+  .linha{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .marcas{display:flex;flex-wrap:wrap;gap:8px}
+  .marcas label{font-weight:400;margin:0;display:flex;gap:6px;align-items:center;background:var(--p);border:1px solid var(--l2);border-radius:20px;padding:6px 14px;cursor:pointer}
+  .marcas input{width:auto;margin:0;accent-color:#fff}
+  button{font:600 16px Outfit,sans-serif;border:0;border-radius:8px;min-height:46px;padding:0 22px;cursor:pointer;background:#fff;color:#141414;align-self:flex-start}
+  button:disabled{opacity:.5;cursor:default}
+  .ok{color:var(--t)}.erro{color:var(--r)}
+  @media(max-width:560px){.linha{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo"><span class="a">som</span><span class="b">un</span><i>.</i></div>
+  <p class="slogan">tudo que ecoa em unidade.</p>
+  <p style="margin-top:22px;color:var(--t)">Obrigado por testar o somun. Use na rotina da sua igreja e conte o que achou.</p>
+
+  <h2>Baixar</h2>
+  <div class="grade">
+    <div class="card">
+      <b>Windows</b>
+      <a class="pri" href="https://github.com/denysondetrano30/projeto-live/releases/download/33.0.1-projetolive/ProjetoLive-Instalador.exe">live. + tela.</a>
+      <small>Um instalador para os dois.</small>
+    </div>
+    <div class="card">
+      <b>Mac</b>
+      <a class="pri" href="https://github.com/denysondetrano30/projeto-live/releases/download/33.0.1-projetolive/ProjetoLive-OBS-Mac-chip-Apple.dmg">live. · chip Apple</a>
+      <a class="pri" href="https://github.com/denysondetrano30/projeto-live-projecao/releases/download/teste/ProjetoLive-Projecao-Mac-chip-Apple.dmg">tela. · chip Apple</a>
+      <a href="https://github.com/denysondetrano30/projeto-live/releases/download/33.0.1-projetolive/ProjetoLive-OBS-Mac-Intel.dmg">live. · Intel</a>
+      <a href="https://github.com/denysondetrano30/projeto-live-projecao/releases/download/teste/ProjetoLive-Projecao-Mac-Intel.dmg">tela. · Intel</a>
+      <small>Na primeira vez: Ajustes do Sistema › Privacidade e Segurança › Abrir mesmo assim.</small>
+    </div>
+    <div class="card">
+      <b>Celular</b>
+      <a class="pri" href="https://github.com/denysondetrano30/projeto-live-android/releases/download/teste/ProjetoLive-Camera.apk">cam. · Android</a>
+      <small>iPhone: aponte a câmera para o QR code do live.</small>
+    </div>
+    <div class="card">
+      <b>Diretor</b>
+      <a class="pri" href="./">Abrir o Diretor</a>
+      <small>No navegador, em qualquer computador ou celular.</small>
+    </div>
+  </div>
+
+  <h2>Primeiros passos</h2>
+  <ol>
+    <li>Crie a conta da igreja <span>— Diretor › Criar conta.</span></li>
+    <li>Monte um culto <span>— no Diretor.</span></li>
+    <li>Entre com a mesma conta <span>— no live e no tela.</span></li>
+    <li>Abra o culto <span>— no tela, o roteiro chega pronto.</span></li>
+    <li>Ligue um celular como câmera <span>— QR code no live.</span></li>
+  </ol>
+
+  <h2>O que testar</h2>
+  <ul class="t">
+    <li>Um culto de verdade, do começo ao fim</li>
+    <li>Transmissão no YouTube</li>
+    <li>Letra e Bíblia no telão</li>
+    <li>Mixer: Master e Monitor</li>
+    <li>Celular como câmera</li>
+    <li>Equipe e escala no Diretor</li>
+  </ul>
+
+  <h2>Retorno</h2>
+  <form id="f">
+    <div class="linha">
+      <div><label for="nome">Nome</label><input id="nome" maxlength="80" required></div>
+      <div><label for="igreja">Igreja</label><input id="igreja" maxlength="100"></div>
+    </div>
+    <div class="linha">
+      <div><label for="email">E-mail da conta</label><input id="email" type="email" maxlength="120"></div>
+      <div><label for="sistema">Computador</label><select id="sistema"><option>Windows</option><option>Mac</option></select></div>
+    </div>
+    <div>
+      <label>Usou</label>
+      <div class="marcas">
+        <label><input type="checkbox" value="live"> live</label>
+        <label><input type="checkbox" value="tela"> tela</label>
+        <label><input type="checkbox" value="Diretor"> Diretor</label>
+        <label><input type="checkbox" value="cam"> cam</label>
+      </div>
+    </div>
+    <div><label for="bom">O que funcionou bem</label><textarea id="bom" maxlength="1200"></textarea></div>
+    <div><label for="ruim">O que travou ou confundiu</label><textarea id="ruim" maxlength="1200"></textarea></div>
+    <div><label for="falta">O que falta para usar no culto</label><textarea id="falta" maxlength="1200"></textarea></div>
+    <button type="submit" id="enviar">Enviar</button>
+    <div id="msg"></div>
+  </form>
+</main>
+<script src="firebase-config.js"></script>
+<script>
+(function () {
+  var f = document.getElementById('f'), msg = document.getElementById('msg'), bt = document.getElementById('enviar');
+  function v(id) { return document.getElementById(id).value.trim(); }
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var usou = Array.prototype.map.call(f.querySelectorAll('.marcas input:checked'), function (c) { return c.value; }).join(', ');
+    if (!v('bom') && !v('ruim') && !v('falta')) { msg.className = 'erro'; msg.textContent = 'Escreva pelo menos uma resposta.'; return; }
+    var texto = ('Usou: ' + (usou || '—') +
+      '\n\nFuncionou bem:\n' + (v('bom') || '—') +
+      '\n\nTravou ou confundiu:\n' + (v('ruim') || '—') +
+      '\n\nFalta para usar no culto:\n' + (v('falta') || '—')).slice(0, 4000);
+    var cfg = window.PL_FIREBASE || {};
+    var campos = {
+      texto: {stringValue: texto},
+      app: {stringValue: 'beta'},
+      contato: {stringValue: (v('nome') + (v('igreja') ? ' · ' + v('igreja') : '')).slice(0, 200)},
+      sistema: {stringValue: v('sistema') + ' · ' + (navigator.userAgent || '').slice(0, 400)},
+      em: {timestampValue: new Date().toISOString()},
+      resolvido: {booleanValue: false}
+    };
+    if (v('email')) campos.conta = {stringValue: v('email').slice(0, 200)};
+    bt.disabled = true; msg.className = ''; msg.textContent = 'Enviando…';
+    fetch('https://firestore.googleapis.com/v1/projects/' + cfg.projectId + '/databases/(default)/documents/relatos?key=' + cfg.apiKey, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({fields: campos})
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      msg.className = 'ok'; msg.textContent = 'Recebido. Obrigado!';
+      f.querySelectorAll('textarea').forEach(function (t) { t.value = ''; });
+    }).catch(function (err) {
+      msg.className = 'erro'; msg.textContent = 'Não deu para enviar (' + err.message + '). Tente de novo.';
+    }).then(function () { bt.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>
