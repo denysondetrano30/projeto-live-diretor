@@ -74,8 +74,9 @@ $('relatar').addEventListener('click', (e) => { e.stopPropagation(); window.somu
 // O celular lembra a última câmera: abrindo a página (ou o ícone) sem código, continua na mesma entrada.
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const lembrar = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-let code = decodeURIComponent(location.hash.slice(1)).trim();
-if (code) guardar('somun-cam-codigo', code);
+// 20/12: o QR do cam. traz também o pareamento do app depois de "&" (só o app usa); aqui vale o código.
+let code = decodeURIComponent(location.hash.slice(1).split('&')[0]).trim();
+if (code) { guardar('somun-cam-codigo', code); history.replaceState(null, '', '#' + encodeURIComponent(code)); }
 else if ((code = lembrar('somun-cam-codigo'))) history.replaceState(null, '', '#' + encodeURIComponent(code));
 let stream = null, pc = null, tentativa = 0, unsub = null, wake = null;
 
@@ -112,7 +113,7 @@ function mostrarDica() {
 }
 
 if (!code) {
-  mensagem('Leia o código no computador', 'Abra esta página pelo QR code que aparece na entrada "Celular sem app" do somun live.');
+  mensagem('Leia o código no computador', 'Abra esta página pelo QR code que aparece na entrada "cam." do somun live.');
   throw new Error('sem código');
 }
 
