@@ -764,6 +764,7 @@ function resumo(i){
 }
 function resumoTipo(i){
   var t = TIPOS[i.tipo].nome;
+  if (i.tipo === 'musica' && (i.tom || i.bpm || lerDrive(i.vs).estado === 'ok')) t = [i.tom ? esc(i.tom) : '', i.bpm ? i.bpm + ' BPM' : '', lerDrive(i.vs).estado === 'ok' ? 'VS' : ''].filter(Boolean).join(' · ');
   if (i.tipo === 'musica' && i.musicaId) return t + ' · do banco da igreja' + (i.artista ? ' · ' + esc(i.artista) : '');
   if (i.tipo === 'musica' || i.tipo === 'texto') { var n = slides(i.letra); return t + ' · ' + (n ? n + (n === 1 ? ' slide' : ' slides') : (i.tipo === 'musica' ? 'da biblioteca da Projeção' : 'sem texto ainda')); }
   var d = lerDrive(i.link);
@@ -1663,6 +1664,10 @@ function renderEditor(){
   h += '</select></div>';
   if (i.tipo === 'musica' && nuvem.user) h += banco.candidato(i);
   if (i.tipo === 'musica') {
+    /* VS (desenho 17): tom, BPM e o link do VS no Drive (.zip com as faixas ou uma música pronta). */
+    h += '<div style="display:flex;gap:12px"><div class="field" style="flex:1"><label for="iTom">Tom</label><input id="iTom" value="' + esc(i.tom || '') + '" placeholder="Ex.: Sol"></div>' +
+      '<div class="field" style="flex:1"><label for="iBpm">BPM</label><input id="iBpm" inputmode="numeric" value="' + esc(i.bpm ? String(i.bpm) : '') + '" placeholder="Ex.: 72"></div></div>' +
+      '<div class="field"><label for="iVs">VS · link do Google Drive</label><input id="iVs" inputmode="url" value="' + esc(i.vs || '') + '" placeholder="https://drive.google.com/file/d/..."><div class="msg" id="vsMsg"></div></div>';
     /* Uma caixa só: letra com ou sem cifra. Os acordes e os recados entre colchetes vão só para o
      * retorno de palco; o telão e a live recebem só a letra. */
     var doBanco = !!(nuvem.user && i.musicaId);
@@ -1691,7 +1696,7 @@ function renderEditor(){
   }
   h += '<div class="field"><label for="iObs">Observação para o operador</label><input id="iObs" value="' + esc(i.obs) + '" placeholder="Ex.: repetir o refrão no fim"></div>';
   el.innerHTML = h;
-  mostrarSlides(i); mostrarLink(i); mostrarVertical(i); mostrarLetraTipo(i);
+  mostrarSlides(i); mostrarLink(i); mostrarVertical(i); mostrarLetraTipo(i); mostrarVs(i);
   /* A lista do banco aparece enquanto a música ainda não foi definida (sem letra) ou quando digita. */
   if (i.tipo === 'musica' && nuvem.user && !i.musicaId && !(i.letra || i.cifra) && ui.semBusca !== i.id) banco.buscar(i);
 }
@@ -1714,6 +1719,12 @@ function mudarLetraCifra(i, texto){
   if (nuvem.user && i.musicaId) { i.cifra = texto; return; }
   if (pareceCifra(texto) || temRecado(texto)) { i.cifra = texto; i.letra = cifraParaLetra(texto); }
   else { i.cifra = ''; i.letra = texto; }
+}
+function mostrarVs(i){
+  var m = document.getElementById('vsMsg'); if (!m) return;
+  var d = lerDrive(i.vs);
+  var t = {vazio: ['muted', ''], ok: ['ok', 'Arquivo do Drive reconhecido. No Drive: Compartilhar › Qualquer pessoa com o link.'], pasta: ['bad', 'Isso é o link de uma pasta. Abra o arquivo e copie o link dele.'], naoDrive: ['bad', 'Não parece um link de arquivo do Google Drive.']}[d.estado];
+  m.className = 'msg ' + t[0]; m.textContent = t[1];
 }
 function mostrarVertical(i){
   var m = document.getElementById('verticalMsg'); if (!m) return;
@@ -3770,6 +3781,9 @@ document.addEventListener('input', function(e){
   else if (i && id === 'iLetra') { i.letra = e.target.value; mostrarSlides(i); }
   else if (i && id === 'iLink') { i.link = e.target.value.trim(); mostrarLink(i); }
   else if (i && id === 'iVertical') { i.vertical = e.target.value.trim(); mostrarVertical(i); }
+  else if (i && id === 'iTom') i.tom = e.target.value.trim();
+  else if (i && id === 'iBpm') { var b = parseInt(e.target.value.replace(/\D/g, ''), 10); i.bpm = b > 0 && b < 400 ? b : 0; }
+  else if (i && id === 'iVs') { i.vs = e.target.value.trim(); mostrarVs(i); }
   else if (i && id === 'iObs') i.obs = e.target.value;
   else return;
   salvar();
