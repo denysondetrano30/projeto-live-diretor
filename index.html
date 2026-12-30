@@ -63,6 +63,18 @@ ol.itens{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;g
 .item .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .s{color:var(--muted);font-size:12px}
 .chip{border-radius:6px;padding:4px 9px;font-size:12px;white-space:nowrap;background:var(--line);color:var(--text)}
+.sugLouvor{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border:1px solid var(--line2);border-radius:8px;padding:9px 10px;margin-top:-4px}
+.sugLouvor>div:first-child{flex-basis:100%}
+.sugLouvor .muted{flex:1}
+.musLouvor{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer}
+.musLouvor .n{color:var(--muted);width:16px;text-align:center}
+.musLouvor .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.musLouvor .t{font-weight:600;font-size:16px}
+.musLouvor .s{color:var(--muted);font-size:13px}
+.musLouvor .chip.vs{margin-right:0}
+.musCifra{margin:0;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:10px;white-space:pre-wrap;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;max-height:50vh;overflow:auto}
+.chips{display:flex;align-items:center;white-space:nowrap}
+.chip.vs{background:transparent;border:1px solid var(--line2);font-weight:600;margin-right:6px}
 .chip.letra{background:var(--blueSoft);color:var(--blueText)}
 .chip.midia{background:#3a2a14;color:#f2dfb0}
 .warnTxt{color:#f2dfb0}
@@ -116,6 +128,7 @@ label.cfRow{cursor:pointer}label.cfRow input{margin:3px 0 0;width:16px;height:16
   .item{grid-template-columns:20px 22px 1fr;grid-template-rows:auto auto}
   .item .icon{display:none}
   .item .chip{grid-column:3;justify-self:start}
+  .item .chips{grid-column:3;justify-self:start}
   .pubBar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px 16px;display:flex;gap:10px;z-index:20}
   .pubBar .btn{min-height:48px;flex:1}
   .headPub{display:none}
@@ -621,7 +634,7 @@ var nuvem = {
   enviar: function(id, depois){
     var c = db.cultos.find(function(k){ return k.id === id; }); if (!c || !nuvem.user) return;
     clearTimeout(nuvem.timers[id]);
-    nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'cultos', id), nuvem.dados(c)).then(function(){ aviso('Salvo'); if (depois) depois(); }, function(e){ aviso('Sem conexão: salvo neste aparelho, envia quando voltar'); console.warn(e); });
+    nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'cultos', id), nuvem.dados(c)).then(function(){ aviso('Salvo'); louvor.agendar(); if (depois) depois(); }, function(e){ aviso('Sem conexão: salvo neste aparelho, envia quando voltar'); console.warn(e); });
   },
   versao: function(c, v){
     if (!nuvem.user) return;
@@ -678,7 +691,7 @@ function iniciarNuvem(cfg){
       /* conta Google é de voluntário (29/11): as contas das igrejas são e-mail e senha */
       if (user && contaGoogle(user) && !(user.providerData || []).some(function(p){ return p.providerId === 'password'; })) { location.replace(location.pathname + '?equipe=1'); return; }
       nuvem.user = user;
-      if (!user) { relatos.fechar(); aoVivo.fechar(); banco.parar(); equipe.parar(); plano.parar(); db = {cultos: []}; ui.cultoId = null; ui.itemId = null; ui.eventoId = null; ui.tarefaId = null; ui.view = 'cultos'; telaLogin(true); document.getElementById('modeNote').textContent = ''; render(); return; }
+      if (!user) { nuvem.cultosOk = false; relatos.fechar(); aoVivo.fechar(); banco.parar(); equipe.parar(); plano.parar(); db = {cultos: []}; ui.cultoId = null; ui.itemId = null; ui.eventoId = null; ui.tarefaId = null; ui.view = 'cultos'; telaLogin(true); document.getElementById('modeNote').textContent = ''; render(); return; }
       telaLogin(false); aviso('Carregando…');
       // somun hub (25/11): sinal de vida do Diretor (quando foi usado), para o painel de administração
       F.setDoc(F.doc(nuvem.fs, 'sinais', user.uid), {email: user.email || '', diretor: {em: F.serverTimestamp()}}, {merge: true}).catch(function(){});
@@ -691,7 +704,7 @@ function iniciarNuvem(cfg){
         });
         var teste = null;
         try { teste = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
-        db = {cultos: lista};
+        db = {cultos: lista}; nuvem.cultosOk = true; louvor.agendar();
         if (!ui.cultoId || !culto()) ui.cultoId = null;
         /* Sem culto escolhido abre na tela de início (também no celular). */
         if (!ui.cultoId || innerWidth > 900) ui.view = 'roteiro';
@@ -731,7 +744,7 @@ function quando(iso){
 /* O que vai numa versão: o culto como está agora, sem as versões antigas. */
 function retrato(c){ return {nome: c.nome, data: c.data, hora: c.hora, itens: JSON.parse(JSON.stringify(c.itens))}; }
 function ultima(c){ return c.versoes.length ? c.versoes[c.versoes.length - 1] : null; }
-function mudou(c){ var u = ultima(c); return !u || JSON.stringify(u.retrato) !== JSON.stringify(retrato(c)); }
+function mudou(c){ var u = ultima(c); return !u || JSON.stringify(u.retrato) !== JSON.stringify(retrato(c)) || louvor.tem(c); }
 function situacao(c){
   var u = ultima(c);
   if (!u) return {cor: '#6b6b78', texto: 'Rascunho · ainda não publicado', curto: 'rascunho'};
@@ -762,9 +775,12 @@ function resumo(i){
   var hh = horaItem(culto(), i);
   return (hh ? hh + (i.min > 0 ? ' · ' + i.min + ' min' : '') + ' · ' : '') + resumoTipo(i);
 }
+/* VS (desenho 17): etiqueta "VS" na linha da música que tem o link do playback. */
+function temVs(i){ return !!(i && i.tipo === 'musica' && lerDrive(i.vs).estado === 'ok'); }
+function chipVs(i){ return temVs(i) ? '<span class="chip vs" title="Tem VS (playback)">VS</span>' : ''; }
 function resumoTipo(i){
   var t = TIPOS[i.tipo].nome;
-  if (i.tipo === 'musica' && (i.tom || i.bpm || lerDrive(i.vs).estado === 'ok')) t = [i.tom ? esc(i.tom) : '', i.bpm ? i.bpm + ' BPM' : '', lerDrive(i.vs).estado === 'ok' ? 'VS' : ''].filter(Boolean).join(' · ');
+  if (i.tipo === 'musica' && (i.tom || i.bpm)) t = [i.tom ? esc(i.tom) : '', i.bpm ? i.bpm + ' BPM' : ''].filter(Boolean).join(' · ');
   if (i.tipo === 'musica' && i.musicaId) return t + ' · do banco da igreja' + (i.artista ? ' · ' + esc(i.artista) : '');
   if (i.tipo === 'musica' || i.tipo === 'texto') { var n = slides(i.letra); return t + ' · ' + (n ? n + (n === 1 ? ' slide' : ' slides') : (i.tipo === 'musica' ? 'da biblioteca da Projeção' : 'sem texto ainda')); }
   var d = lerDrive(i.link);
@@ -1366,6 +1382,14 @@ var caixa = {
         if (!txt || !e || !r.em || r.em < desde || (e.data || '') < hoje) return;
         l.push({em: r.em, quem: p, texto: pn(p.nome) + ' ' + txt + ' · ' + (e.funcao || ''), sub: (e.culto || 'Culto') + dm(e.data) + (r.motivo ? ' · ' + r.motivo : ''), acao: 'escala', d: e.cultoId, urg: r.estado === 'recusado'});
       });
+      Object.keys(p.sugestoes || {}).forEach(function(cid){
+        var c = db.cultos.find(function(k){ return k.id === cid; }); if (!c || (c.data || '') < hoje) return;
+        Object.keys(p.sugestoes[cid] || {}).forEach(function(iid){
+          var x = p.sugestoes[cid][iid], i = c.itens.find(function(k){ return k.id === iid; });
+          if (!x || !x.em || x.em < desde || !i) return;
+          l.push({em: x.em, quem: p, texto: pn(p.nome) + ' mandou tom, BPM e VS: ' + (i.titulo || 'Música'), sub: (c.nome || 'Culto') + dm(c.data), acao: 'rot', d: cid + '|' + iid});
+        });
+      });
       Object.keys(p.entregas || {}).forEach(function(id){
         var en = p.entregas[id], d = plano.demanda(id), txt = en && {para_aprovar: 'mandou para aprovar', fazendo: 'começou'}[en.estado];
         if (!txt || !d || !en.em || en.em < desde) return;
@@ -1403,6 +1427,7 @@ var caixa = {
   ir: function(b){
     var a = b.dataset.a, d = b.dataset.d;
     if (a === 'tarefa') return plano.abrirLado(d);
+    if (a === 'rot') { var pr = d.split('|'), cr = db.cultos.find(function(k){ return k.id === pr[0]; }); if (!cr) return; plano.fechar(); ui.redes = false; ui.cultoId = cr.id; ui.eventoId = null; ui.itemId = pr[1]; return irAba(cr, 'rot'); }
     var c = plano.cultoDe(d); plano.fechar();
     if (c) { ui.redes = false; ui.cultoId = c.id; ui.eventoId = null; ui.itemId = null; irAba(c, 'esc'); }
     else { equipe.mes = equipe.mes || equipe.mesInicial(); equipe.abrir('mes'); }
@@ -1559,7 +1584,7 @@ function htmlRoteiroLista(c){
       '<span class="num">' + (idx + 1) + '</span>' +
       '<span class="icon">' + ICONES[i.tipo] + '</span>' +
       '<div style="min-width:0"><div class="t">' + esc(i.titulo || TIPOS[i.tipo].nome) + '</div><div class="s">' + resumo(i) + '</div></div>' +
-      '<span class="chip ' + i.destino + '">' + DESTINOS[i.destino].curto + '</span></li>';
+      '<span class="chips">' + chipVs(i) + '<span class="chip ' + i.destino + '">' + DESTINOS[i.destino].curto + '</span></span></li>';
   });
   h += '</ol>';
   if (!c.itens.length) h += '<div class="empty small">Roteiro vazio. Adicione a primeira música, leitura, imagem ou vídeo.</div>';
@@ -1617,7 +1642,7 @@ function renderRoteiro(){
       '<span class="num">' + (idx + 1) + '</span>' +
       '<span class="icon">' + ICONES[i.tipo] + '</span>' +
       '<div style="min-width:0"><div class="t">' + esc(i.titulo || TIPOS[i.tipo].nome) + '</div><div class="s">' + resumo(i) + '</div></div>' +
-      '<span class="chip ' + i.destino + '">' + DESTINOS[i.destino].curto + '</span></li>';
+      '<span class="chips">' + chipVs(i) + '<span class="chip ' + i.destino + '">' + DESTINOS[i.destino].curto + '</span></span></li>';
   });
   h += '</ol>';
   if (!c.itens.length) h += '<div class="empty small">Roteiro vazio. Adicione a primeira música, leitura, imagem ou vídeo.</div>';
@@ -1641,7 +1666,9 @@ function atualizarLinha(i){
   var li = document.querySelector('[data-item="' + i.id + '"]'); if (!li) return;
   li.querySelector('.t').textContent = i.titulo || TIPOS[i.tipo].nome;
   li.querySelector('.s').innerHTML = resumo(i);
-  var chip = li.querySelector('.chip'); chip.className = 'chip ' + i.destino; chip.textContent = DESTINOS[i.destino].curto;
+  var chip = li.querySelector('.chip:not(.vs)'); chip.className = 'chip ' + i.destino; chip.textContent = DESTINOS[i.destino].curto;
+  var vs = li.querySelector('.chip.vs');
+  if (vs && !temVs(i)) vs.remove(); else if (!vs && temVs(i)) chip.insertAdjacentHTML('beforebegin', chipVs(i));
 }
 
 function renderEditor(){
@@ -1667,7 +1694,7 @@ function renderEditor(){
     /* VS (desenho 17): tom, BPM e o link do VS no Drive (.zip com as faixas ou uma música pronta). */
     h += '<div style="display:flex;gap:12px"><div class="field" style="flex:1"><label for="iTom">Tom</label><input id="iTom" value="' + esc(i.tom || '') + '" placeholder="Ex.: Sol"></div>' +
       '<div class="field" style="flex:1"><label for="iBpm">BPM</label><input id="iBpm" inputmode="numeric" value="' + esc(i.bpm ? String(i.bpm) : '') + '" placeholder="Ex.: 72"></div></div>' +
-      '<div class="field"><label for="iVs">VS · link do Google Drive</label><input id="iVs" inputmode="url" value="' + esc(i.vs || '') + '" placeholder="https://drive.google.com/file/d/..."><div class="msg" id="vsMsg"></div></div>';
+      '<div class="field"><label for="iVs">VS · link do Google Drive</label><input id="iVs" inputmode="url" value="' + esc(i.vs || '') + '" placeholder="https://drive.google.com/file/d/..."><div class="msg" id="vsMsg"></div></div>' + louvor.htmlEditor(culto(), i);
     /* Uma caixa só: letra com ou sem cifra. Os acordes e os recados entre colchetes vão só para o
      * retorno de palco; o telão e a live recebem só a letra. */
     var doBanco = !!(nuvem.user && i.musicaId);
@@ -1823,6 +1850,7 @@ function publicar(){
   var c = culto(); if (!c || !mudou(c)) return;
   var faltando = c.itens.filter(function(i){ return (i.tipo === 'imagem' || i.tipo === 'video') && lerDrive(i.link).estado !== 'ok'; });
   var fazer = function(){
+    louvor.aplicar(c);
     banco.guardarNovas(c);
     var n = (ultima(c) ? ultima(c).n : 0) + 1;
     c.versoes.push({n: n, em: new Date().toISOString(), retrato: retrato(c)});
@@ -2177,6 +2205,10 @@ var banco = {
   escolher: function(id){
     var i = item(), m = banco.achar(id); if (!i || !m) return;
     i.musicaId = m.id; i.showId = m.showId || ''; i.titulo = m.titulo; i.artista = m.artista; i.capa = m.capa; i.letra = ''; i.cifra = m.cifra || ''; ui.cand = null;
+    /* tom, BPM e VS guardados no banco da igreja (o que estiver escrito no item fica) */
+    if (m.tom && !i.tom) i.tom = m.tom;
+    if (+m.bpm > 0 && !i.bpm) i.bpm = +m.bpm;
+    if (m.vs && !i.vs) i.vs = m.vs;
     salvar(); atualizarLinha(i); atualizarStatus(); renderEditor();
   },
   escolherApple: function(k){
@@ -2243,6 +2275,7 @@ var banco = {
     var i = item(); if (!i) return;
     i.musicaId = ''; i.showId = ''; salvar(); atualizarLinha(i); atualizarStatus(); renderEditor();
   },
+  extras: function(x){ var r = {}; if (x.tom) r.tom = x.tom; if (+x.bpm > 0) r.bpm = +x.bpm; if (x.vs) r.vs = x.vs; return r; },
   /* Ao publicar: cada música com letra colada que ainda não está no banco vira uma música do banco. */
   guardarNovas: function(c){
     if (!nuvem.user) return;
@@ -2258,6 +2291,10 @@ var banco = {
         var m = banco.achar(i.musicaId);
         if (cifra && cifra !== ((m && m.cifra) || i.cifraEnviada || '').trim())
           { i.cifraEnviada = cifra; nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'musicas', i.musicaId), {owner: nuvem.user.uid, cifra: cifra, pendente: true, atualizadoEm: agora}, {merge: true}).catch(function(e){ console.warn('banco de músicas', e); }); }
+        /* tom, BPM e VS (30/12): o banco guarda o último que foi publicado (vazio não apaga o do banco) */
+        var ext = banco.extras(i), antes = m ? banco.extras(m) : {};
+        Object.keys(ext).forEach(function(k){ if (ext[k] === antes[k]) delete ext[k]; });
+        if (Object.keys(ext).length) { ext.owner = nuvem.user.uid; ext.atualizadoEm = agora; nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'musicas', i.musicaId), ext, {merge: true}).catch(function(e){ console.warn('banco de músicas', e); }); }
         return;
       }
       if (!(i.letra || '').trim() && cifra) i.letra = cifraParaLetra(cifra);
@@ -2265,7 +2302,7 @@ var banco = {
       var id = nuvem.user.uid + '_d_' + uid();
       i.musicaId = id;
       nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'musicas', id), {owner: nuvem.user.uid, titulo: i.titulo || 'Música', artista: i.artista || '', capa: i.capa || '',
-        letra: i.letra, cifra: cifra, origem: 'diretor', pendente: true, apagada: false, atualizadoEm: agora}).catch(function(e){ console.warn('banco de músicas', e); });
+        letra: i.letra, cifra: cifra, tom: i.tom || '', bpm: +i.bpm || 0, vs: i.vs || '', origem: 'diretor', pendente: true, apagada: false, atualizadoEm: agora}).catch(function(e){ console.warn('banco de músicas', e); });
     });
   }
 };
@@ -2414,7 +2451,8 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && conf
  *   para, paraNome, aceitoEm, cancelada, aplicada, visto}. Quem não pode cria pelo link pessoal e manda o link
  *   ?t=<código> aos colegas; o primeiro que faz a função e está livre assume (vale na hora: os dois links já
  *   mostram). O Diretor, quando abre, passa a vaga para quem assumiu e avisa no Início. */
-var FUNCOES = ['Projeção', 'Transmissão', 'Câmera', 'Som', 'Fotos'];
+var LOUVOR = 'Ministro de louvor';
+var FUNCOES = ['Projeção', 'Transmissão', 'Câmera', 'Som', 'Fotos', LOUVOR];
 var MODELO = ['Projeção', 'Transmissão', 'Câmera'];
 /* O que cada função entrega depois do culto (29/11, ideia dela): vira tarefa sozinha para quem for
  * escalado nela. dias: prazo contado da data do culto (negativo = antes). Guardado em perfis/<uid>.tarefasFuncao. */
@@ -2441,12 +2479,12 @@ var equipe = {
     equipe.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'equipe'), F.where('owner', '==', u)), function(snap){
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
       l.sort(function(a, b){ return (a.nome || '').localeCompare(b.nome || '', 'pt'); });
-      equipe.pessoas = l; equipe.desenhar(); if (typeof plano !== 'undefined') { plano.atualizar(); plano.contar(); }
+      equipe.pessoas = l; equipe.desenhar(); if (typeof plano !== 'undefined') { plano.atualizar(); plano.contar(); } louvor.agendar();
       equipe.aplicarTrocas();
     }, function(e){ console.warn('equipe', e); equipe.erro = true; equipe.desenhar(); }));
     equipe.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'escalas'), F.where('owner', '==', u)), function(snap){
       var m = {}; snap.forEach(function(d){ m[d.id] = d.data(); });
-      equipe.escalas = m; equipe.desenhar(); equipe.aplicarTrocas();
+      equipe.escalas = m; equipe.escalasOk = true; equipe.desenhar(); equipe.aplicarTrocas(); louvor.agendar();
     }, function(e){ console.warn('escalas', e); }));
     equipe.parar_.push(F.onSnapshot(F.query(F.collection(fs, 'trocas'), F.where('owner', '==', u)), function(snap){
       var l = []; snap.forEach(function(d){ var x = d.data(); x.id = d.id; l.push(x); });
@@ -2455,6 +2493,8 @@ var equipe = {
     F.getDoc(F.doc(fs, 'perfis', u)).then(function(d){
       var x = d.exists() ? d.data() : {};
       if (Array.isArray(x.funcoes) && x.funcoes.length) equipe.funcoes = x.funcoes;
+      /* 30/12: igreja que já tinha a lista de funções ganha "Ministro de louvor" uma vez (pode remover depois). */
+      if (!x.louvorNaLista) { if (equipe.funcoes.indexOf(LOUVOR) < 0) equipe.funcoes = equipe.funcoes.concat([LOUVOR]); equipe.perfil({funcoes: equipe.funcoes, louvorNaLista: true}); }
       if (Array.isArray(x.modeloEscala)) equipe.modelo = x.modeloEscala;
       if (x.tarefasFuncao && typeof x.tarefasFuncao === 'object') equipe.tarefasFuncao = x.tarefasFuncao;
       if (Array.isArray(x.modelos)) modelos.lista = x.modelos;
@@ -2463,7 +2503,7 @@ var equipe = {
       equipe.desenhar(); if (typeof plano !== 'undefined') plano.atualizar();
     }, function(){});
   },
-  parar: function(){ equipe.parar_.forEach(function(f){ try { f(); } catch (e) {} }); equipe.parar_ = []; equipe.pessoas = []; equipe.escalas = {}; equipe.trocas = []; equipe.fechar(); },
+  parar: function(){ equipe.parar_.forEach(function(f){ try { f(); } catch (e) {} }); equipe.parar_ = []; equipe.pessoas = []; equipe.escalas = {}; equipe.escalasOk = false; equipe.trocas = []; equipe.fechar(); },
   perfil: function(dados){ nuvem.m.setDoc(nuvem.m.doc(nuvem.fs, 'perfis', nuvem.user.uid), dados, {merge: true}).catch(function(e){ console.warn(e); }); },
   pessoa: function(id){ return equipe.pessoas.find(function(p){ return p.id === id; }) || null; },
   mudar: function(id, dados){ nuvem.m.updateDoc(nuvem.m.doc(nuvem.fs, 'equipe', id), dados).catch(function(e){ console.warn(e); toast('Não deu para salvar (' + (e && e.code || 'erro') + ')'); }); },
@@ -3732,6 +3772,7 @@ document.addEventListener('click', function(e){
   var ba = t.closest('[data-apple]'); if (ba) return banco.escolherApple(+ba.dataset.apple);
   if (t.closest('[data-trocarmusica]')) return banco.trocar();
   var bc = t.closest('[data-cand]'); if (bc) return banco.acaoCandidato(bc.dataset.cand);
+  if (t.closest('[data-sugignorar]')) { if (culto() && item()) louvor.ignorar(culto(), item()); return; }
   var v = t.closest('[data-voltar]');
   if (v) { ui.view = v.dataset.voltar; ui.tarefaId = null; if (ui.view === 'cultos') ui.itemId = null; return render(); }
   if (t.closest('#addItem')) {
@@ -3782,7 +3823,7 @@ document.addEventListener('input', function(e){
   else if (i && id === 'iLink') { i.link = e.target.value.trim(); mostrarLink(i); }
   else if (i && id === 'iVertical') { i.vertical = e.target.value.trim(); mostrarVertical(i); }
   else if (i && id === 'iTom') i.tom = e.target.value.trim();
-  else if (i && id === 'iBpm') { var b = parseInt(e.target.value.replace(/\D/g, ''), 10); i.bpm = b > 0 && b < 400 ? b : 0; }
+  else if (i && id === 'iBpm') { var b = parseInt(e.target.value.replace(/\D/g, ''), 10); if (b > 0 && b < 400) i.bpm = b; else delete i.bpm; }
   else if (i && id === 'iVs') { i.vs = e.target.value.trim(); mostrarVs(i); }
   else if (i && id === 'iObs') i.obs = e.target.value;
   else return;
@@ -3886,6 +3927,88 @@ function minhasEquipes(fb, u){
   });
 }
 
+/* ---------------- Ministro de louvor (30/12, desenho 18) ----------------
+ * Quem está escalado como "Ministro de louvor" num culto recebe no documento dele (equipe/<código>, campo
+ * louvor.<cultoId>) as músicas do roteiro. Pelo link pessoal ele manda tom, BPM e VS (sugestoes.<cultoId>.
+ * <itemId> = {tom, bpm, vs, em}). Só entra no culto quando o diretor publica (louvor.aplicar no publicar);
+ * o item guarda sugEm = a sugestão que já entrou (ou que o diretor ignorou). */
+function estavel(x){
+  if (Array.isArray(x)) return '[' + x.map(estavel).join(',') + ']';
+  if (x && typeof x === 'object') return '{' + Object.keys(x).sort().map(function(k){ return JSON.stringify(k) + ':' + estavel(x[k]); }).join(',') + '}';
+  return JSON.stringify(x === undefined ? null : x);
+}
+function textoTomBpm(x){ return [x.tom || '', +x.bpm > 0 ? x.bpm + ' BPM' : ''].filter(Boolean).join(' · '); }
+var louvor = {
+  timer: null,
+  agendar: function(){ clearTimeout(louvor.timer); louvor.timer = setTimeout(louvor.espelharTodos, 1200); },
+  ministros: function(c){
+    var e = equipe.escalas[c.id];
+    return ((e && e.vagas) || []).filter(function(v){ return v.funcao === LOUVOR && v.pessoa; }).map(function(v){ return v.pessoa; });
+  },
+  copia: function(c){
+    return {culto: c.nome || 'Culto', data: c.data || '', hora: c.hora || '', itens: c.itens.filter(function(i){ return i.tipo === 'musica'; }).map(function(i){
+      return {id: i.id, titulo: i.titulo || 'Música', artista: i.artista || '', tom: i.tom || '', bpm: +i.bpm || 0, vs: i.vs || '', cifra: i.cifra || i.letra || '', sugEm: i.sugEm || ''};
+    })};
+  },
+  /* Copia as músicas de cada culto para o ministro escalado (e tira de quem saiu da vaga ou de culto que já passou). */
+  espelharTodos: function(){
+    /* só com os cultos e as escalas carregados (senão pareceria que o ministro saiu da vaga) */
+    if (!nuvem.user || !equipe.pessoas.length || !equipe.escalasOk || !nuvem.cultosOk) return;
+    var F = nuvem.m, seteAtras = iso(new Date(Date.now() - 7 * 864e5)), deve = {};
+    db.cultos.forEach(function(c){
+      if ((c.data || '') < seteAtras) return;
+      var cp = null;
+      louvor.ministros(c).forEach(function(pid){ (deve[pid] = deve[pid] || {})[c.id] = cp = cp || louvor.copia(c); });
+    });
+    equipe.pessoas.forEach(function(p){
+      var mud = {}, tem = p.louvor || {}, quer = deve[p.id] || {};
+      Object.keys(quer).forEach(function(cid){ if (estavel(tem[cid]) !== estavel(quer[cid])) mud['louvor.' + cid] = quer[cid]; });
+      Object.keys(tem).forEach(function(cid){
+        if (quer[cid]) return;
+        var c = db.cultos.find(function(k){ return k.id === cid; });
+        if (c || (tem[cid] && (tem[cid].data || '') < seteAtras)) mud['louvor.' + cid] = F.deleteField();
+      });
+      Object.keys(p.sugestoes || {}).forEach(function(cid){ if (!quer[cid] && !tem[cid]) mud['sugestoes.' + cid] = F.deleteField(); });
+      if (Object.keys(mud).length) equipe.mudar(p.id, mud);
+    });
+  },
+  /* Sugestões que ainda não entraram: itemId -> {tom, bpm, vs, em, quem}. */
+  pendentes: function(c){
+    var r = {}; if (!c || !nuvem.user || typeof equipe === 'undefined') return r;
+    equipe.pessoas.forEach(function(p){
+      var s = (p.sugestoes || {})[c.id]; if (!s) return;
+      Object.keys(s).forEach(function(id){
+        var x = s[id], i = c.itens.find(function(k){ return k.id === id; });
+        if (!x || !x.em || !i || i.tipo !== 'musica' || x.em <= (i.sugEm || '')) return;
+        if ((x.tom || '') === (i.tom || '') && (+x.bpm || 0) === (+i.bpm || 0) && (x.vs || '') === (i.vs || '')) return;
+        if (!r[id] || r[id].em < x.em) r[id] = Object.assign({quem: p}, x);
+      });
+    });
+    return r;
+  },
+  tem: function(c){ return Object.keys(louvor.pendentes(c)).length > 0; },
+  aplicar: function(c){
+    var pen = louvor.pendentes(c);
+    c.itens.forEach(function(i){
+      var x = pen[i.id]; if (!x) return;
+      i.tom = String(x.tom || '').slice(0, 20);
+      var b = Math.round(+x.bpm); if (b > 0 && b < 400) i.bpm = b; else delete i.bpm;
+      i.vs = String(x.vs || '').slice(0, 500);
+      i.sugEm = x.em;
+    });
+  },
+  ignorar: function(c, i){
+    var x = louvor.pendentes(c)[i.id]; if (!x) return;
+    i.sugEm = x.em; salvar(); renderEditor(); atualizarStatus();
+  },
+  htmlEditor: function(c, i){
+    var x = louvor.pendentes(c)[i.id]; if (!x) return '';
+    var o = [textoTomBpm(x), lerDrive(x.vs).estado === 'ok' ? 'VS' : (x.vs ? 'link do VS' : 'sem VS')].filter(Boolean).join(' · ');
+    return '<div class="sugLouvor"><div><b>' + esc((x.quem.nome || 'Ministro').split(' ')[0]) + '</b> mandou: ' + esc(o) + '</div>' +
+      '<div class="muted small">Entra ao publicar</div><button class="btn link small" data-sugignorar>Ignorar</button></div>';
+  }
+};
+
 /* ---------------- página pessoal do voluntário (?e=<código>, ou ?equipe=1 entrando com Google) ---------------- */
 function paginaPessoal(cfg, cod){
   document.getElementById('app').style.display = 'none';
@@ -3893,6 +4016,7 @@ function paginaPessoal(cfg, cod){
   document.body.appendChild(el);
   el.innerHTML = '<div class="bar"><span class="t">PROJETO LIVE · Escala</span><span style="flex:1"></span><button class="btn link small" data-psair style="display:none">Sair</button></div><div class="wrap"><div class="card full muted">Carregando…</div></div>';
   var ref = null, F = null, fs = null, fb = null, user = null, dados = null, motivoDe = null, escolhaDe = null, trocas = {}, ouvindo = {}, parar = null, rascunho = {};
+  var musicaDe = null, rasMus = {}; /* ministro de louvor: a música aberta {c, i} e o que está digitando */
   var situacao = 'carregando'; /* carregando | entrar | outraConta | semEquipe | escolher | ok | sumiu */
   var opcoesEquipe = [];
   abrirFirebaseEquipe(cfg).then(function(x){
@@ -3977,6 +4101,8 @@ function paginaPessoal(cfg, cod){
     if (situacao === 'escolher') { w.innerHTML = '<div class="card full" style="display:flex;flex-direction:column;gap:8px"><div class="lbl">Qual equipe?</div>' +
       opcoesEquipe.map(function(x){ return '<button class="btn" data-pescolher="' + esc(x.id) + '" style="justify-content:flex-start">' + esc(x.nome || 'Equipe') + ' · ' + Object.keys(x.escalas || {}).length + ' escalas</button>'; }).join('') + '</div>'; return; }
     if (!dados) { w.innerHTML = '<div class="card full">Este link não vale mais. Peça um novo ao diretor da sua igreja.</div>'; return; }
+    if (musicaDe && !acharMusica(musicaDe.c, musicaDe.i)) musicaDe = null;
+    if (musicaDe) { w.innerHTML = htmlMusica(); w.scrollTop = 0; return; }
     var hoje = hojeISO(), nomes = {pendente: 'Esperando sua resposta', confirmado: 'Você confirmou', recusado: 'Você avisou que não pode', troca: 'Você pediu troca'};
     var lista = Object.keys(dados.escalas || {}).map(function(k){ return Object.assign({chave: k}, dados.escalas[k]); });
     /* vagas que a pessoa assumiu numa troca e o diretor ainda não abriu o Diretor (já valem) */
@@ -3990,6 +4116,7 @@ function paginaPessoal(cfg, cod){
       (dados.uid ? '' : '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding-top:10px">' +
         '<div class="small">Entre uma vez com o Google e depois é só abrir o site do somun, de qualquer celular, sem precisar deste link.</div>' +
         botaoGoogle('data-pligar', user ? 'Ligar à conta ' + esc(user.email || 'Google') : 'Entrar com Google') + '</div>') + '</div>';
+    h += htmlLouvor(hoje);
     h += '<div class="card full"><div class="lbl">Próximas escalas</div>';
     if (!lista.length) h += '<div class="muted">Nenhuma escala marcada por enquanto.</div>';
     lista.forEach(function(e){
@@ -4066,8 +4193,59 @@ function paginaPessoal(cfg, cod){
     w.innerHTML = h;
     if (motivoDe) { var m = document.getElementById('pMotivo'); if (m) m.focus(); }
   }
+  /* ---- Ministro de louvor (30/12, desenho 18): as músicas dos cultos em que ele está escalado ---- */
+  function acharMusica(cid, iid){
+    var l = (dados && dados.louvor || {})[cid];
+    return l && (l.itens || []).find(function(x){ return x.id === iid; }) || null;
+  }
+  /* o que ele mandou e ainda não entrou no culto (quando o diretor publica, a cópia do culto fica igual) */
+  function enviada(cid, x){
+    var s = ((dados.sugestoes || {})[cid] || {})[x.id];
+    if (!s || (s.em || '') <= (x.sugEm || '')) return null;
+    return (s.tom || '') === (x.tom || '') && (+s.bpm || 0) === (+x.bpm || 0) && (s.vs || '') === (x.vs || '') ? null : s;
+  }
+  function htmlLouvor(hoje){
+    var ls = Object.keys(dados.louvor || {}).map(function(k){ return Object.assign({id: k}, dados.louvor[k]); })
+      .filter(function(l){ return (l.data || '') >= hoje; }).sort(function(a, b){ return (a.data + a.hora).localeCompare(b.data + b.hora); });
+    return ls.map(function(l){
+      var h = '<div class="card full"><div><div style="font-size:20px;font-weight:700">' + esc(l.culto || 'Culto') + '</div><div class="muted small">' + esc(quando(l.data, l.hora)) + '</div></div>';
+      if (!(l.itens || []).length) h += '<div class="muted">Nenhuma música no roteiro ainda.</div>';
+      (l.itens || []).forEach(function(x, n){
+        var s = enviada(l.id, x), v = s || x, sub = textoTomBpm(v);
+        h += '<button class="musLouvor" data-pmus="' + esc(l.id) + '|' + esc(x.id) + '"><span class="n">' + (n + 1) + '</span>' +
+          '<span class="tx"><span class="t">' + esc(x.titulo) + '</span><span class="s">' + esc(sub) + (s ? ' · enviado' : '') + '</span></span>' +
+          (lerDrive(v.vs).estado === 'ok' ? '<span class="chip vs">VS</span>' : '<span class="muted small">sem VS</span>') + '</button>';
+      });
+      return h + '</div>';
+    }).join('');
+  }
+  function htmlMusica(){
+    var cid = musicaDe.c, x = acharMusica(cid, musicaDe.i), s = enviada(cid, x) || x, r = rasMus[cid + '|' + x.id] || {};
+    var val = function(k){ return r[k] != null ? r[k] : k === 'bpm' ? (+s.bpm > 0 ? String(s.bpm) : '') : (s[k] || ''); };
+    var vs = lerDrive(val('vs'));
+    return '<div class="card full musDet"><div style="display:flex;align-items:center;gap:6px"><button class="btn link" data-pmusvoltar aria-label="Voltar" style="font-size:22px;padding:0 6px">‹</button>' +
+      '<div style="font-size:22px;font-weight:700;min-width:0">' + esc(x.titulo) + '</div></div>' +
+      '<div style="display:flex;gap:12px"><div class="field" style="flex:1"><label for="pmTom">Tom</label><input id="pmTom" data-pmcampo="tom" value="' + esc(val('tom')) + '" placeholder="Ex.: Sol" autocomplete="off"></div>' +
+      '<div class="field" style="flex:1"><label for="pmBpm">BPM</label><input id="pmBpm" data-pmcampo="bpm" inputmode="numeric" value="' + esc(val('bpm')) + '" placeholder="Ex.: 72" autocomplete="off"></div></div>' +
+      '<div class="field"><label for="pmVs">VS · link do Google Drive</label><input id="pmVs" data-pmcampo="vs" inputmode="url" value="' + esc(val('vs')) + '" placeholder="https://drive.google.com/file/d/..." autocomplete="off">' +
+      '<div class="msg ' + (vs.estado === 'pasta' || vs.estado === 'naoDrive' ? 'bad' : 'muted') + '" id="pmVsMsg">' + ({pasta: 'Isso é o link de uma pasta. Abra o arquivo e copie o link dele.', naoDrive: 'Não parece um link de arquivo do Google Drive.'}[vs.estado] || '') + '</div></div>' +
+      (x.cifra ? '<div class="field"><label>Letra e cifra</label><pre class="musCifra">' + esc(x.cifra) + '</pre></div>' : '') +
+      '<button class="btn primary" data-pmusenviar style="min-height:48px">Enviar para o diretor</button>' +
+      '<div class="muted small" style="text-align:center">Entra no culto quando o diretor publicar</div></div>';
+  }
+  function enviarMusica(){
+    var cid = musicaDe.c, x = acharMusica(cid, musicaDe.i); if (!x) return;
+    var tom = document.getElementById('pmTom').value.trim().slice(0, 20), b = parseInt(document.getElementById('pmBpm').value.replace(/\D/g, ''), 10), vs = document.getElementById('pmVs').value.trim().slice(0, 500);
+    var est = lerDrive(vs).estado;
+    if (vs && est !== 'ok') { toast(est === 'pasta' ? 'Isso é o link de uma pasta. Abra o arquivo e copie o link dele.' : 'O VS precisa ser um link de arquivo do Google Drive.'); return; }
+    var c = {}; c['sugestoes.' + cid + '.' + x.id] = {tom: tom, bpm: b > 0 && b < 400 ? b : 0, vs: vs, em: new Date().toISOString()};
+    delete rasMus[cid + '|' + x.id]; musicaDe = null; salvar(c); toast('Enviado para o diretor.'); desenhar();
+  }
   el.addEventListener('click', function(e){
     if (e.target.closest('[data-pgoogle]')) { entrarGoogle(fb); return; }
+    var pm = e.target.closest('[data-pmus]'); if (pm) { var pp = pm.dataset.pmus.split('|'); musicaDe = {c: pp[0], i: pp[1]}; desenhar(); return; }
+    if (e.target.closest('[data-pmusvoltar]')) { musicaDe = null; desenhar(); return; }
+    if (e.target.closest('[data-pmusenviar]')) { enviarMusica(); return; }
     if (e.target.closest('[data-pligar]')) { ligarConta(); return; }
     if (e.target.closest('[data-psair]')) { fb.A.signOut(fb.auth).then(function(){ if (!new URLSearchParams(location.search).get('e')) location.reload(); }); return; }
     var pe = e.target.closest('[data-pescolher]'); if (pe) { cod = pe.dataset.pescolher; ouvir(); return; }
@@ -4095,7 +4273,15 @@ function paginaPessoal(cfg, cod){
     var dm = e.target.closest('[data-pdem]');
     if (dm) { var c2 = {}; c2['entregas.' + dm.dataset.k] = {estado: 'fazendo', url: '', nota: '', em: new Date().toISOString()}; salvar(c2); }
   });
-  el.addEventListener('input', function(e){ var x = e.target.dataset && e.target.dataset.panotx; if (x) rascunho[x] = e.target.value; });
+  el.addEventListener('input', function(e){
+    var x = e.target.dataset && e.target.dataset.panotx; if (x) rascunho[x] = e.target.value;
+    var k = e.target.dataset && e.target.dataset.pmcampo;
+    if (k && musicaDe) {
+      var r = rasMus[musicaDe.c + '|' + musicaDe.i] = rasMus[musicaDe.c + '|' + musicaDe.i] || {}; r[k] = e.target.value;
+      if (k === 'vs') { var d = lerDrive(e.target.value.trim()).estado, m = document.getElementById('pmVsMsg');
+        m.className = 'msg ' + (d === 'pasta' || d === 'naoDrive' ? 'bad' : 'muted'); m.textContent = {pasta: 'Isso é o link de uma pasta. Abra o arquivo e copie o link dele.', naoDrive: 'Não parece um link de arquivo do Google Drive.'}[d] || ''; }
+    }
+  });
   el.addEventListener('submit', function(e){
     e.preventDefault();
     var f = e.target;
